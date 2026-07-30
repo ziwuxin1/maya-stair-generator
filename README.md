@@ -97,9 +97,14 @@ stair1 (transform)
 
 | 属性 | 类型 | 默认 | 范围 | 说明 |
 |---|---|---|---|---|
-| stairType | enum | 0 Straight | Straight/L/U | 梯型 |
-| stepCount | int | 12 | 2–100（L/U 最小 3） | 踏步总数（= 竖向爬升的阶数，每阶高 = totalHeight ÷ stepCount） |
-| totalHeight | float | 240 | ≥10 | 总高固定；每阶高 = totalHeight ÷ stepCount（派生，不存储） |
+| stairType | enum | 0 Straight | Straight/L/U/Spiral | 梯型 |
+| stepMode | enum | 0 ByCount | ByCount/ByRiser | 台阶数来源：直接给阶数，还是由层高 ÷ 目标踏步高推导 |
+| stepCount | int | 12 | 2–100（L/U/螺旋最小 3） | 踏步总数（ByRiser 下被自动推导覆盖） |
+| targetRiser | float | 17.5 | 5–30 | 目标踏步高（仅 ByRiser）：取最接近的整数阶数，实际踏步高再反算 |
+| totalHeight | float | 240 | 10–10000 | 层高；每阶高 = totalHeight ÷ stepCount（派生，不存储） |
+| smoothAngle | float | 30 | 0–180 | 软硬边阈值：相邻两面法线夹角**严格小于**此值才算软边 |
+| centerRadius | float | 20 | 0–500 | 中心柱半径 = 螺旋内径（仅螺旋；为 0 时不生成中心柱） |
+| sweepAngle | float | 360 | 15–1440 | 螺旋总转角，每阶转角 = sweepAngle ÷ stepCount（仅螺旋） |
 | stairWidth | float | 120 | ≥10 | 梯段宽 |
 | stepDepth | float | 30 | ≥5 | 每阶进深 |
 | treadThickness | float | 5 | 0.5–20 | 踏板厚度 |
@@ -111,7 +116,7 @@ stair1 (transform)
 | postWidth | float | 4 | 1–20 | 立柱方形截面边长 |
 | railRadius | float | 3 | 0.5–15 | 扶手杆半径（以方杆盒体近似表现） |
 | landingIndex | int | 6 | 1 – stepCount−1 | 转折平台位置 = 第一跑台阶数（仅 L/U） |
-| turnDirection | enum | 0 Left | Left/Right | 转折方向（仅 L/U） |
+| turnDirection | enum | 0 Left | Left/Right | 转折方向（L/U）／旋向（螺旋） |
 | flightGap | float | 10 | 0–200 | U 型两跑间隙（仅 U） |
 
 ### 梯型语义
@@ -119,6 +124,7 @@ stair1 (transform)
 - **直梯**：一跑 stepCount 阶到顶。
 - **L 型**：第一跑 landingIndex 阶 → 方形转折平台（边长 = stairWidth）→ 沿 turnDirection 转 90° 第二跑走完剩余 stepCount − landingIndex 阶。
 - **U 型**：同 L，但第二跑反向 180°，平台为长方形（宽 = 2 × stairWidth + flightGap，深 = stairWidth）。
+- **螺旋**：极坐标绕中心轴爬升。θ=0 指向 +Z（与直梯第一跑同向），θ 增大转向 +X；旋向由 turnDirection 决定。内径 = centerRadius，外径 = centerRadius + stairWidth。**侧梁在螺旋梯下语义变为中心柱**（24 段细分圆柱），踏板与踢面变为楔块，扶手随螺旋线爬升。
 - **台阶分配**：平台不额外占步数，平台板即"第 landingIndex 阶的放大踏面"（台面高 = landingIndex × 每阶高）。第一跑绘制 landingIndex − 1 个普通踏板 + 平台板；第二跑绘制 stepCount − landingIndex 个踏板。两跑踏步数之和恒等于 stepCount。
 
 ### 错误处理三道防线
@@ -241,7 +247,10 @@ Maya Plugins/
 
 | 项 | 环境 | 结果 |
 |---|---|---|
-| 纯 Python 单测 | 任意 Python | `python -m pytest tests/ -v --ignore=tests/test_smoke_maya.py` → **37 passed / 0 failed** |
+| 纯 Python 单测 | 任意 Python | `python -m pytest tests/ -v --ignore=tests/test_smoke_maya.py` → **56 passed / 0 failed** |
+| 自动软硬边 | Maya 2026.3 standalone | 默认 `smoothAngle=30` 时四个 shape 全部硬边（soft=0/144、0/144、0/24、0/240）；改为 180 时全部转软，阈值确实生效。修复前是 **100% 软边** |
+| 螺旋梯法线 | Maya 2026.3 standalone | 踏板带符号体积（散度定理）**+287999.99 → 法线外向**；12 个踏板顶面法线均为 +Y；改 `sweepAngle` 360→180 后包围盒 X 由 282 收窄至 161 |
+| 螺旋中心柱 | Maya 2026.3 standalone | 26 面 / 1 个壳；默认阈值下 **soft=24 / hard=48** —— 24 段 × 15° 的细分圆柱自动判为软边 |
 | 锯齿侧梁棱柱 | Maya 2026.3 standalone | 56 面 / 104 点；`polyEvaluate -shell` = **2**（左右各一根连通实体）；非流形顶点 **0**；两端盖法线精确 `(-1,0,0)` 与 `(1,0,0)` |
 | mayapy 冒烟测试 | Maya 2026.3（API 20260300） | `mayapy tests\test_smoke_maya.py` → 打印 **`SMOKE OK`**，退出码 0 |
 | 插件注册 | Maya 2026.3 standalone | `.mod` 三条路径（plug-ins / scripts / icons）在含空格的路径下均正确注册；`cmds.loadPlugin("stairGeneratorPlugin.py")` 按短名加载成功，`stairGenCreate` 已注册 |
