@@ -1,0 +1,73 @@
+"""参数定义：StairParams 数据类（唯一默认值来源）+ PARAMS 元数据表（节点属性与 UI 共用）+ 参数钳制"""
+from dataclasses import dataclass, replace
+
+STRAIGHT, L_SHAPE, U_SHAPE = 0, 1, 2
+CLOSED, SAWTOOTH = 0, 1
+RAIL_NONE, RAIL_LEFT, RAIL_RIGHT, RAIL_BOTH = 0, 1, 2, 3
+TURN_LEFT, TURN_RIGHT = 0, 1
+
+
+@dataclass(frozen=True)
+class StairParams:
+    stair_type: int = STRAIGHT
+    step_count: int = 12
+    total_height: float = 240.0
+    stair_width: float = 120.0
+    step_depth: float = 30.0
+    tread_thickness: float = 5.0
+    stringer_style: int = CLOSED
+    stringer_width: float = 8.0
+    rail_side: int = RAIL_BOTH
+    rail_height: float = 90.0
+    post_spacing: float = 50.0
+    post_width: float = 4.0
+    rail_radius: float = 3.0
+    landing_index: int = 6
+    turn_direction: int = TURN_LEFT
+    flight_gap: float = 10.0
+
+    @property
+    def riser_height(self):
+        return self.total_height / self.step_count
+
+
+# 节点属性与 UI 控件共用的元数据。attr=Maya 属性名，field=StairParams 字段名。
+PARAMS = (
+    dict(attr="stairType", field="stair_type", label="梯型", kind="enum", options=("Straight", "L", "U")),
+    dict(attr="stepCount", field="step_count", label="台阶数", kind="int", min=2, max=100),
+    dict(attr="totalHeight", field="total_height", label="总高", kind="float", min=10.0, max=10000.0),
+    dict(attr="stairWidth", field="stair_width", label="梯宽", kind="float", min=10.0, max=2000.0),
+    dict(attr="stepDepth", field="step_depth", label="进深", kind="float", min=5.0, max=200.0),
+    dict(attr="treadThickness", field="tread_thickness", label="踏板厚", kind="float", min=0.5, max=20.0),
+    dict(attr="stringerStyle", field="stringer_style", label="侧梁样式", kind="enum", options=("Closed", "Sawtooth")),
+    dict(attr="stringerWidth", field="stringer_width", label="侧梁厚", kind="float", min=1.0, max=50.0),
+    dict(attr="railSide", field="rail_side", label="栏杆位置", kind="enum", options=("None", "Left", "Right", "Both")),
+    dict(attr="railHeight", field="rail_height", label="扶手高", kind="float", min=20.0, max=200.0),
+    dict(attr="postSpacing", field="post_spacing", label="立柱间距", kind="float", min=10.0, max=500.0),
+    dict(attr="postWidth", field="post_width", label="立柱宽", kind="float", min=1.0, max=20.0),
+    dict(attr="railRadius", field="rail_radius", label="扶手半径", kind="float", min=0.5, max=15.0),
+    dict(attr="landingIndex", field="landing_index", label="平台位置", kind="int", min=1, max=99),
+    dict(attr="turnDirection", field="turn_direction", label="转折方向", kind="enum", options=("Left", "Right")),
+    dict(attr="flightGap", field="flight_gap", label="U型间隙", kind="float", min=0.0, max=200.0),
+)
+
+_FLOAT_MIN = dict(total_height=10.0, stair_width=10.0, step_depth=5.0, tread_thickness=0.5,
+                  stringer_width=1.0, rail_height=20.0, post_spacing=10.0, post_width=1.0,
+                  rail_radius=0.5, flight_gap=0.0)
+
+
+def clamp_params(p):
+    """防线 2：对派生约束做防御性钳制，返回修正副本（合法时原样返回）"""
+    kw = {}
+    for f, mn in _FLOAT_MIN.items():
+        if getattr(p, f) < mn:
+            kw[f] = mn
+    sc = max(2, p.step_count)
+    if p.stair_type != STRAIGHT:
+        sc = max(3, sc)
+    if sc != p.step_count:
+        kw["step_count"] = sc
+    li = min(max(1, p.landing_index), sc - 1)
+    if li != p.landing_index:
+        kw["landing_index"] = li
+    return replace(p, **kw) if kw else p
