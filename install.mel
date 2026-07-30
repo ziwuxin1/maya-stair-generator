@@ -4,11 +4,14 @@ global proc stairGenInstall() {
     string $whatIs = `whatIs stairGenInstall`;
     string $path = `substring $whatIs 25 (size($whatIs))`;
     string $dir = dirname($path);
-    string $py = "import sys\n" +
+    // reload 是必须的：同一会话内重装时 sys.modules 里是旧模块，
+    // 且 from...import 会优先取包上已有的属性，只清 sys.modules 不够。
+    string $py = "import sys, importlib\n" +
                  "_p = r'" + $dir + "/scripts'\n" +
                  "sys.path.insert(0, _p) if _p not in sys.path else None\n" +
-                 "from stair_generator import installer\n" +
-                 "installer.install(r'" + $dir + "')";
+                 "from stair_generator import shelf as _sh, installer as _in\n" +
+                 "importlib.reload(_sh)\n" +
+                 "importlib.reload(_in).install(r'" + $dir + "')";
     python($py);
 }
 stairGenInstall();
