@@ -1,0 +1,98 @@
+"""stairGenerator 节点：读参数 -> 布局求解 -> 四路构件生成 -> 写四个输出 mesh"""
+import maya.api.OpenMaya as om
+
+from . import layout
+from .mesh_buffer import MeshBuffer
+from .params import PARAMS, StairParams, clamp_params
+from .parts import railings, risers, stringers, treads
+
+
+class StairGeneratorNode(om.MPxNode):
+    TYPE_NAME = "stairGenerator"
+    # 测试段 TypeId（课程内部使用；公开分发需向 Autodesk 申请正式 ID 段）
+    TYPE_ID = om.MTypeId(0x0007F001)
+
+    OUTPUTS = ("outTreadMesh", "outRiserMesh", "outStringerMesh", "outRailMesh")
+    BUILDERS = (treads.build, risers.build, stringers.build, railings.build)
+
+    a_inputs = {}      # attr 名 -> MObject（initialize 填充）
+    a_outputs = {}     # 输出名 -> MObject
+
+    @staticmethod
+    def creator():
+        return StairGeneratorNode()
+
+    @staticmethod
+    def initialize():
+        cls = StairGeneratorNode
+        defaults = StairParams()
+        for spec in PARAMS:
+            name = spec["attr"]
+            dv = getattr(defaults, spec["field"])
+            if spec["kind"] == "enum":
+                fn = om.MFnEnumAttribute()
+                attr = fn.create(name, name, dv)
+                for i, opt in enumerate(spec["options"]):
+                    fn.addField(opt, i)
+            else:
+                fn = om.MFnNumericAttribute()
+                ntype = om.MFnNumericData.kInt if spec["kind"] == "int" else om.MFnNumericData.kFloat
+                attr = fn.create(name, name, ntype, dv)
+                fn.setMin(spec["min"])          # 防线 1：Channel Box 拖不出非法值
+                fn.setMax(spec["max"])
+            fn.keyable = True
+            cls.a_inputs[name] = attr
+            cls.addAttribute(attr)
+        t_fn = om.MFnTypedAttribute()
+        for out in cls.OUTPUTS:
+            attr = t_fn.create(out, out, om.MFnData.kMesh)
+            t_fn.writable = False
+            t_fn.storable = False
+            cls.a_outputs[out] = attr
+            cls.addAttribute(attr)
+        for in_attr in cls.a_inputs.values():
+            for out_attr in cls.a_outputs.values():
+                cls.attributeAffects(in_attr, out_attr)
+
+    def compute(self, plug, data):
+        if plug.attribute() not in self.a_outputs.values():
+            return
+        try:
+            p = self._read_params(data)              # 内含防线 2：clamp_params
+            elements = layout.solve(p)
+            for out_name, builder in zip(self.OUTPUTS, self.BUILDERS):
+                buf = MeshBuffer()
+                builder(elements, p, buf)
+                self._write_mesh(data, self.a_outputs[out_name], buf)
+            for out_name in self.OUTPUTS:            # 四路一次算全，全部标净
+                data.setClean(om.MPlug(self.thisMObject(), self.a_outputs[out_name]))
+        except Exception as exc:                     # 防线 3：报错不崩溃，保留上次输出
+            om.MGlobal.displayError("stairGenerator 重建失败: %s" % exc)
+
+    def _read_params(self, data):
+        kwargs = {}
+        for spec in PARAMS:
+            handle = data.inputValue(self.a_inputs[spec["attr"]])
+            if spec["kind"] == "enum":
+                v = handle.asShort()
+            elif spec["kind"] == "int":
+                v = handle.asInt()
+            else:
+                v = handle.asFloat()
+            kwargs[spec["field"]] = v
+        return clamp_params(StairParams(**kwargs))
+
+    @staticmethod
+    def _write_mesh(data, attr, buf):
+        mesh_data = om.MFnMeshData().create()
+        fn = om.MFnMesh()
+        if buf.points:
+            pts = om.MPointArray([om.MPoint(*pt) for pt in buf.points])
+            fn.create(pts, buf.face_counts, buf.face_connects, parent=mesh_data)
+            fn.setUVs(buf.us, buf.vs)
+            fn.assignUVs(buf.face_counts, buf.uv_ids)
+        else:
+            # 空面组（如 railSide=None）：空 mesh。若此调用在实际 Maya 版本报错，
+            # 退路是生成一个 0.001 边长的退化三角形并注释说明。
+            fn.create(om.MPointArray(), [], [], parent=mesh_data)
+        data.outputValue(attr).setMObject(mesh_data)
