@@ -5,7 +5,7 @@ import maya.OpenMayaUI as omui
 import maya.cmds as cmds
 
 from .. import bake
-from ..params import PARAMS, from_slider, to_slider
+from ..params import BY_RISER, PARAMS, StairParams, clamp_params, from_slider, to_slider
 
 _panel = None
 
@@ -146,8 +146,40 @@ class StairPanel(QtWidgets.QDialog):
                     slider = self._sliders.get(attr)
                     if slider is not None:
                         slider.setValue(to_slider(_SPECS[attr], v))
+            self._apply_step_mode()      # 仍在 _updating 内，置灰与回填不会写回节点
         finally:
             self._updating = False
+
+    def _current_params(self):
+        """把节点上的全部属性读成 StairParams，好复用纯 Python 层的推导逻辑"""
+        node = self.target()
+        return StairParams(**{s["field"]: cmds.getAttr(node + "." + s["attr"])
+                              for s in PARAMS})
+
+    def _set_row_enabled(self, attr, on):
+        self._widgets[attr].setEnabled(on)
+        slider = self._sliders.get(attr)
+        if slider is not None:
+            slider.setEnabled(on)
+
+    def _apply_step_mode(self):
+        """台阶数与目标踏步高互斥：谁在驱动就启用谁，另一个置灰。
+
+        ByRiser 下节点的 stepCount 属性并不会被写回（compute 里不能改属性），
+        所以这里把实际生效的推导值回填到控件，避免面板显示 12、几何却是 20 级。
+        """
+        node = self.target()
+        if not node or not cmds.objExists(node):
+            return
+        p = clamp_params(self._current_params())
+        by_riser = p.step_mode == BY_RISER
+        self._set_row_enabled("targetRiser", by_riser)
+        self._set_row_enabled("stepCount", not by_riser)
+        if by_riser:
+            self._widgets["stepCount"].setValue(p.step_count)
+            slider = self._sliders.get("stepCount")
+            if slider is not None:
+                slider.setValue(to_slider(_SPECS["stepCount"], p.step_count))
 
     # ---------- 目标管理 ----------
     def refresh_targets(self):

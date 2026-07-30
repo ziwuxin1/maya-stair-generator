@@ -3,6 +3,7 @@ from stair_generator.params import (
     StairParams,
     clamp_notes,
     clamp_params,
+    derived_step_count,
     from_slider,
     to_slider,
     L_SHAPE,
@@ -95,6 +96,23 @@ def test_by_count_ignores_target_riser():
     # BY_COUNT 下目标踏步高只是待用值，不参与台阶数推导
     assert StairParams().step_mode == BY_COUNT
     assert clamp_params(StairParams(target_riser=5.0)).step_count == 12
+
+
+def test_by_riser_normal_derivation_is_not_a_warning():
+    # 240/17.5 -> 14 级，属正常推导而非钳制，不该刷警告
+    p = StairParams(stair_type=L_SHAPE, step_mode=BY_RISER,
+                    total_height=240.0, target_riser=17.5, landing_index=6)
+    assert clamp_params(p).step_count == 14
+    assert clamp_notes(p) == []
+
+
+def test_derived_step_count_is_independent_of_stair_type():
+    # 推导只看层高与目标踏步高；梯型最小值是之后才叠加的另一道约束
+    for st in (0, 1, 2, 3):
+        p = StairParams(stair_type=st, step_mode=BY_RISER,
+                        total_height=240.0, target_riser=18.2)
+        assert derived_step_count(p) == 13
+        assert clamp_params(p).step_count == 13
 
 
 def test_smooth_angle_default():

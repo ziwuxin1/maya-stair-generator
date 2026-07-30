@@ -68,6 +68,17 @@ _FLOAT_MIN = dict(total_height=10.0, stair_width=10.0, step_depth=5.0, tread_thi
                   center_radius=0.0, sweep_angle=15.0)
 
 
+def derived_step_count(p):
+    """ByRiser 下由 层高 ÷ 目标踏步高 推出的阶数（尚未受梯型最小值约束）。
+
+    取最接近的整数级，实际踏步高再由 total_height / step_count 反算，
+    所以结果通常与目标值略有出入。
+    """
+    th = max(_FLOAT_MIN["total_height"], p.total_height)
+    tr = max(_FLOAT_MIN["target_riser"], p.target_riser)
+    return max(2, min(100, int(round(th / tr))))
+
+
 def clamp_params(p):
     """防线 2：对派生约束做防御性钳制，返回修正副本（合法时原样返回）"""
     kw = {}
@@ -75,8 +86,7 @@ def clamp_params(p):
         if getattr(p, f) < mn:
             kw[f] = mn
     if p.step_mode == BY_RISER:
-        # 层高 ÷ 目标踏步高 取最接近的整数阶数，实际踏步高再由 total_height / step_count 反算，所以结果通常与目标值略有出入
-        sc = max(2, min(100, int(round(kw.get("total_height", p.total_height) / kw.get("target_riser", p.target_riser)))))
+        sc = derived_step_count(p)
     else:
         sc = max(2, p.step_count)
     if p.stair_type != STRAIGHT:
@@ -93,7 +103,13 @@ def clamp_notes(p):
     """返回本次钳制的说明文本（纯 Python，由节点层转成 displayWarning）"""
     c = clamp_params(p)
     notes = []
-    if c.step_count != p.step_count:
+    if p.step_mode == BY_RISER:
+        # ByRiser 下阶数本就由层高推导，不算钳制；只有推导值又被梯型最小值顶上去才提示
+        raw = derived_step_count(p)
+        if c.step_count != raw:
+            notes.append("按目标踏步高推出 %d 级，不满足当前梯型要求，按 %d 计算"
+                         % (raw, c.step_count))
+    elif c.step_count != p.step_count:
         notes.append("台阶数 %d 不满足当前梯型要求，按 %d 计算" % (p.step_count, c.step_count))
     if c.landing_index != p.landing_index:
         notes.append("平台位置 %d 超出 [1, %d]，按 %d 计算" % (p.landing_index, c.step_count - 1, c.landing_index))
