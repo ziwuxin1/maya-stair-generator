@@ -172,7 +172,9 @@ class StairPanel(QtWidgets.QDialog):
 
 def _transform_of(gen_node):
     """生成节点 -> 所属楼梯 transform"""
-    shapes = cmds.listConnections(gen_node + ".outTreadMesh", type="mesh") or []
+    # 必须给 shapes=True：listConnections 对 DAG 节点默认回 transform，
+    # type="mesh" 只过滤不改变返回层级，漏了它这里会拿到 transform 再求父级而得到 None
+    shapes = cmds.listConnections(gen_node + ".outTreadMesh", type="mesh", shapes=True) or []
     if not shapes:
         return None
     parents = cmds.listRelatives(shapes[0], parent=True)

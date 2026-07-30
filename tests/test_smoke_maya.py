@@ -52,9 +52,16 @@ cmds.setAttr(gen + ".railSide", 0)
 assert faces("RailShape") == 0
 cmds.setAttr(gen + ".railSide", 3)
 
+# 面板的目标解析（回归：listConnections 对 DAG 默认回 transform，
+# 漏了 shapes=True 会先拿到 transform 再求父级而得到 None，烘焙按钮静默失效）
+from stair_generator.ui import panel
+assert panel._transform_of(gen) == tf, panel._transform_of(gen)
+
 # 烘焙：单 mesh + 面组 + 选择集
 cmds.setAttr(gen + ".stairType", 0)
 from stair_generator import bake
+
+assert bake.is_stair(tf)
 baked = bake.bake(tf)
 assert cmds.polyEvaluate(baked, face=True) == 72 + 72 + 12 + 120
 face_sets = [s for s in cmds.ls(sets=True) if "Faces_" in s]
