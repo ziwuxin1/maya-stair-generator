@@ -71,3 +71,14 @@ def clamp_params(p):
     if li != p.landing_index:
         kw["landing_index"] = li
     return replace(p, **kw) if kw else p
+
+
+def clamp_notes(p):
+    """返回本次钳制的说明文本（纯 Python，由节点层转成 displayWarning）"""
+    c = clamp_params(p)
+    notes = []
+    if c.step_count != p.step_count:
+        notes.append("台阶数 %d 不满足当前梯型要求，按 %d 计算" % (p.step_count, c.step_count))
+    if c.landing_index != p.landing_index:
+        notes.append("平台位置 %d 超出 [1, %d]，按 %d 计算" % (p.landing_index, c.step_count - 1, c.landing_index))
+    return notes

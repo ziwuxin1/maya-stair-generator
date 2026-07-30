@@ -146,11 +146,23 @@ class StairPanel(QtWidgets.QDialog):
 
     def _on_bake(self):
         node = self.target()
-        if not node:
+        # 目标可能已在面板外被删除，下拉框里的名字未必还有效
+        if not node or not cmds.objExists(node):
+            cmds.warning("目标节点不存在，已刷新列表")
+            self.refresh_targets()
             return
         tf = _transform_of(node)
-        if tf:
+        # 只烘焙仍连着生成节点的活楼梯
+        if not tf or not bake.is_stair(tf):
+            cmds.warning("目标不是活的程序化楼梯，无法烘焙")
+            self.refresh_targets()
+            return
+        try:
             bake.bake(tf)
+        except Exception as e:
+            # Qt 槽函数里抛异常会被吞掉，这里转成脚本编辑器可见的告警
+            cmds.warning("烘焙失败：%s" % e)
+            return
         self.refresh_targets()
 
     def closeEvent(self, event):

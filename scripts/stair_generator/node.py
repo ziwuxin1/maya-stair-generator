@@ -3,7 +3,7 @@ import maya.api.OpenMaya as om
 
 from . import layout
 from .mesh_buffer import MeshBuffer
-from .params import PARAMS, StairParams, clamp_params
+from .params import PARAMS, StairParams, clamp_notes, clamp_params
 from .parts import railings, risers, stringers, treads
 
 
@@ -17,6 +17,10 @@ class StairGeneratorNode(om.MPxNode):
 
     a_inputs = {}      # attr 名 -> MObject（initialize 填充）
     a_outputs = {}     # 输出名 -> MObject
+
+    def __init__(self):
+        super().__init__()
+        self._last_notes = []      # 上次已告警的钳制说明，用于去重
 
     @staticmethod
     def creator():
@@ -60,9 +64,12 @@ class StairGeneratorNode(om.MPxNode):
         try:
             p = self._read_params(data)              # 内含防线 2：clamp_params
             elements = layout.solve(p)
-            for out_name, builder in zip(self.OUTPUTS, self.BUILDERS):
+            bufs = []                                # 四路先全部构建完才动输出：任一路失败则一个输出都不写
+            for builder in self.BUILDERS:
                 buf = MeshBuffer()
                 builder(elements, p, buf)
+                bufs.append(buf)
+            for out_name, buf in zip(self.OUTPUTS, bufs):
                 self._write_mesh(data, self.a_outputs[out_name], buf)
             for out_name in self.OUTPUTS:            # 四路一次算全，全部标净
                 data.setClean(om.MPlug(self.thisMObject(), self.a_outputs[out_name]))
@@ -80,7 +87,13 @@ class StairGeneratorNode(om.MPxNode):
             else:
                 v = handle.asFloat()
             kwargs[spec["field"]] = v
-        return clamp_params(StairParams(**kwargs))
+        raw = StairParams(**kwargs)
+        notes = clamp_notes(raw)
+        if notes != self._last_notes:                # DG 每次刷新都会 compute，同样的告警只报一次
+            for note in notes:
+                om.MGlobal.displayWarning("stairGenerator: " + note)
+            self._last_notes = notes
+        return clamp_params(raw)
 
     @staticmethod
     def _write_mesh(data, attr, buf):
@@ -92,7 +105,7 @@ class StairGeneratorNode(om.MPxNode):
             fn.setUVs(buf.us, buf.vs)
             fn.assignUVs(buf.face_counts, buf.uv_ids)
         else:
-            # 空面组（如 railSide=None）：空 mesh。若此调用在实际 Maya 版本报错，
-            # 退路是生成一个 0.001 边长的退化三角形并注释说明。
+            # 空面组（如 railSide=None）：空 mesh。Maya 2026.3 上已实测：
+            # 该调用接受空数组，cmds.polyEvaluate 返回整数 0。
             fn.create(om.MPointArray(), [], [], parent=mesh_data)
         data.outputValue(attr).setMObject(mesh_data)

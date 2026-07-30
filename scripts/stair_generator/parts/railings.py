@@ -48,7 +48,7 @@ def _landing_rail(l, p, buf):
     r, rh, pw = p.rail_radius, p.rail_height, p.post_width
     top = l.top_height + rh
     for e in l.outer_edges:
-        x0, x1, s0, s1 = edge_rect(e, pw)      # 立柱带宽 pw；扶手同带宽（略宽于 2r，视觉可接受）
+        x0, x1, s0, s1 = edge_rect(e, pw)      # 扶手与立柱共用 pw 宽带；pw 未必等于跑段扶手的 2r（默认 4 < 6，平台扶手略细）
         buf.append_box(l.frame, (x0, x1), (top - 2 * r, top), (s0, s1))
         horiz = (x1 - x0) >= (s1 - s0)         # 边沿走向：沿 x 还是沿 s
         length = (x1 - x0) if horiz else (s1 - s0)
