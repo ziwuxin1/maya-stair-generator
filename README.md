@@ -221,10 +221,16 @@ Maya Plugins/
 1. **安装用 `.mod` 模块描述文件，不拷贝文件。**
    spec 第 8 节原写"拷贝插件文件到用户 plug-ins 目录"；实现改为在 `<我的文档>/maya/modules/` 写一个 `stairGenerator.mod` 指向源目录，由 Maya 自动把 `plug-ins` / `scripts` / `icons` 挂上搜索路径。这是一处**刻意的实现级细化**：源目录即装即用、改代码不用重装，对用户的操作与效果不变。
 
-2. **平台栏杆在 `railSide ≠ None` 时始终包住全部外沿，不按左 / 右过滤。**
-   跑段栏杆严格遵守 `railSide`（None / Left / Right / Both），但转折平台段的栏杆只要 `railSide` 不是 `None` 就沿平台的所有外沿边生成。这是一处**已记录的简化**：平台外沿是折线，把它拆成"左侧 / 右侧"在几何上没有唯一解，且实际楼梯的平台护栏通常本来就是包边的。
+2. **平台栏杆按 `railSide` 过滤左右侧边，远端边始终保留。**
+   平台的每条外沿边带一个 `side` 标记：`+1` 左（+x 侧）、`−1` 右（−x 侧）、`0` 远端边。左右侧边按 `railSide` 决定是否生成；**远端边是坠落面，不论选左选右都保留**。
 
-3. **`cmds.stairGenCreate()` 返回单元素列表**，例如 `['stair1']`，不是裸字符串 `'stair1'`。
+3. **锯齿侧梁是每侧一根实心棱柱，不是每阶一个方块。**
+   截面为「底部直斜面 + 顶部锯齿折线」，共 `2n+2` 点，每侧 `2n+4` 面（12 阶双侧 56 面）。端盖是**凹多边形**，Maya 可正常渲染，但三角化结果不受控——这是棱柱方案的固有取舍。实测每侧为单一连通壳体（`polyEvaluate -shell` = 2），非流形顶点 0。
+
+4. **面板数值参数是「滑杆 + 数值框」，量程直接取 `PARAMS` 的 `min`/`max`。**
+   `QSlider` 只接受整数，float 参数按 ×10 取整（`SLIDER_SCALE`），与数值框的 1 位小数精度一一对应。拖动滑杆实时重建视口；按下时开 undoChunk、松开时关闭，**一次拖动 = 一步撤销**。
+
+5. **`cmds.stairGenCreate()` 返回单元素列表**，例如 `['stair1']`，不是裸字符串 `'stair1'`。
    原因是 `MPxCommand.setResult` 走字符串数组通道。这与 `cmds.polyCube` / `cmds.duplicate` 等创建类命令的返回约定一致，脚本里取名字请写 `cmds.stairGenCreate()[0]`。PySide6 面板不使用返回值，不受影响。
 
 ---
@@ -235,7 +241,8 @@ Maya Plugins/
 
 | 项 | 环境 | 结果 |
 |---|---|---|
-| 纯 Python 单测 | 任意 Python | `python -m pytest tests/ -v --ignore=tests/test_smoke_maya.py` → **25 passed / 0 failed** |
+| 纯 Python 单测 | 任意 Python | `python -m pytest tests/ -v --ignore=tests/test_smoke_maya.py` → **37 passed / 0 failed** |
+| 锯齿侧梁棱柱 | Maya 2026.3 standalone | 56 面 / 104 点；`polyEvaluate -shell` = **2**（左右各一根连通实体）；非流形顶点 **0**；两端盖法线精确 `(-1,0,0)` 与 `(1,0,0)` |
 | mayapy 冒烟测试 | Maya 2026.3（API 20260300） | `mayapy tests\test_smoke_maya.py` → 打印 **`SMOKE OK`**，退出码 0 |
 | 插件注册 | Maya 2026.3 standalone | `.mod` 三条路径（plug-ins / scripts / icons）在含空格的路径下均正确注册；`cmds.loadPlugin("stairGeneratorPlugin.py")` 按短名加载成功，`stairGenCreate` 已注册 |
 | 烘焙面级材质分组 | Maya 2026.3 standalone | 默认参数下逐面核对：`MAT_stairTreadSG → f[0:71]`（72 面）、`MAT_stairRiserSG → f[72:143]`（72 面）、`MAT_stairStringerSG → f[144:155]`（12 面）、`MAT_stairRailSG → f[156:275]`（120 面），合计 276 面；另有 4 个 `stair*Faces_stairBaked1` 面选择集 |
@@ -247,8 +254,8 @@ Maya Plugins/
 
 以下三项在无头（`mayapy standalone`）环境下**无法验证**，既不能声称已通过，也没有任何迹象表明它们有问题——需要在带界面的 Maya 里实际操作确认：
 
-- **`ui/panel.py` PySide6 面板行为** —— 面板弹出、控件与 Channel Box 的双向同步、scriptJob 刷新与关闭清理、目标失效置灰。
-- **`shelf.py` shelf 按钮创建** —— 按钮是否正确落在当前 shelf 页、图标是否显示、点击是否打开面板。
-- **`install.mel` 拖入视口安装** —— 拖拽触发、`whatIs` 取路径、确认对话框。
+- **`ui/panel.py` 面板的交互手感** —— 滑杆拖动的实时重建流畅度、拖动过程中 Channel Box 的同步刷新、scriptJob 回环、关闭时的清理。（面板的模块导入、`_transform_of` 目标解析、滑杆量程接线已进冒烟测试。）
+- **`shelf.py` shelf 按钮创建** —— 按钮是否正确落在当前 shelf 页、图标是否显示。（`create_button` 本身已在打桩 `cmds` 的前提下真跑通过。）
+- **`install.mel` 拖入视口安装** —— 拖拽触发路径。（`source` 方式与 `installer.install()` 全流程已实测通过。）
 
 建议的 Maya 端一次性验证顺序：拖 `install.mel` 进视口 → 点 shelf 上的 `stairGen` 按钮 → 创建楼梯 → 面板与 Channel Box 互相调参 → 烘焙 → Ctrl+Z。

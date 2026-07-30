@@ -14,12 +14,25 @@ def test_straight_closed():
     assert (60.0, 260.0, 360.0) in buf.points          # 后端顶 (n+1)h=260
 
 
-def test_straight_sawtooth():
+def test_straight_sawtooth_is_one_prism_per_side():
     p = StairParams(stringer_style=SAWTOOTH)
     buf = MeshBuffer()
     stringers.build(solve(p), p, buf)
-    assert buf.face_count == 12 * 2 * 6                # 每阶每侧一块
-    assert (60.0, 15.0, 30.0) in buf.points            # 首块顶后角 (h-t)
+    # 每侧一个实心棱柱：截面 2n+2 点 -> 2 端盖 + (2n+2) 侧面 = 2n+4 面
+    assert buf.face_count == (2 * 12 + 4) * 2
+    assert len(buf.points) == (2 * 12 + 2) * 2 * 2     # 每侧两端盖各一份截面
+    assert (60.0, 15.0, 0.0) in buf.points             # 顶前角 (h-t)
+
+
+def test_sawtooth_profile_endpoints():
+    from stair_generator.parts.stringers import sawtooth_profile
+    p = StairParams(stringer_style=SAWTOOTH)           # h=20, d=30, t=5
+    prof = sawtooth_profile(12, p)
+    assert len(prof) == 2 * 12 + 2
+    assert prof[0] == (0.0, -25.0)                     # 底前 -t-h
+    assert prof[1] == (360.0, 215.0)                   # 底后 (n-1)h-t
+    assert prof[2] == (360.0, 235.0)                   # 顶后 n*h-t
+    assert prof[-1] == (0.0, 15.0)                     # 顶前 h-t
 
 
 def test_l_closed_with_landing_beams():

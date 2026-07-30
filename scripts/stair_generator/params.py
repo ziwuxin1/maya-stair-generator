@@ -82,3 +82,20 @@ def clamp_notes(p):
     if c.landing_index != p.landing_index:
         notes.append("平台位置 %d 超出 [1, %d]，按 %d 计算" % (p.landing_index, c.step_count - 1, c.landing_index))
     return notes
+
+
+SLIDER_SCALE = 10       # QSlider 只吃整数；float 参数按 1 位小数取整，与数值框精度一致
+
+
+def to_slider(spec, value):
+    """参数值 -> 滑杆整数刻度"""
+    if spec["kind"] == "float":
+        return int(round(value * SLIDER_SCALE))
+    return int(value)
+
+
+def from_slider(spec, tick):
+    """滑杆整数刻度 -> 参数值"""
+    if spec["kind"] == "float":
+        return tick / float(SLIDER_SCALE)
+    return int(tick)

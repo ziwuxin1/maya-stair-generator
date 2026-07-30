@@ -9,7 +9,7 @@ def build(elements, p, buf):
             if p.stringer_style == CLOSED:
                 _closed_plates(el, p, buf)
             else:
-                _sawtooth_blocks(el, p, buf)
+                _sawtooth_prisms(el, p, buf)
         else:
             _landing_beams(el, p, buf)
 
@@ -38,14 +38,29 @@ def _closed_plates(f, p, buf):
                                top_f - depth, top_b - depth, top_f, top_b)
 
 
-def _sawtooth_blocks(f, p, buf):
+def sawtooth_profile(n, p):
+    """锯齿侧梁截面 (s, y)，侧视逆时针：先沿底部直斜面前->后，再沿顶部锯齿后->前。
+
+    底斜线 y = (h/d)·s - t - h 恰穿过原每阶方块的底后角，故棱柱完整包含旧几何，
+    外观由"角点相接的散块"变为"连通实体 + 笔直斜底面"。
+    """
     h, d, t = p.riser_height, p.step_depth, p.tread_thickness
+    prof = [(0.0, -t - h), (n * d, (n - 1) * h - t)]      # 底前 -> 底后
+    prof.append((n * d, n * h - t))                       # 顶后
+    for i in range(n - 1, 0, -1):                         # 顶部锯齿由后往前
+        prof.append((i * d, (i + 1) * h - t))
+        prof.append((i * d, i * h - t))
+    prof.append((0.0, h - t))                             # 顶前
+    return prof
+
+
+def _sawtooth_prisms(f, p, buf):
     n, _ = _tread_run(f, p)
+    if n <= 0:
+        return
+    profile = sawtooth_profile(n, p)
     for x0, x1 in _side_ranges(p):
-        for i in range(1, n + 1):
-            buf.append_box(f.frame, (x0, x1),
-                           ((i - 1) * h - t, i * h - t),
-                           ((i - 1) * d, i * d))
+        buf.append_prism(f.frame, (x0, x1), profile)
 
 
 def _landing_beams(l, p, buf):

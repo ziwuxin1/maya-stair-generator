@@ -1,11 +1,11 @@
 """PySide6 参数面板：Channel Box 的另一张脸"""
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 from shiboken6 import wrapInstance
 import maya.OpenMayaUI as omui
 import maya.cmds as cmds
 
 from .. import bake
-from ..params import PARAMS
+from ..params import PARAMS, from_slider, to_slider
 
 _panel = None
 
@@ -15,6 +15,8 @@ GROUPS_UI = (
     ("栏杆", ("railSide", "railHeight", "postSpacing", "postWidth", "railRadius")),
     ("转折", ("landingIndex", "turnDirection", "flightGap")),
 )
+
+_SPECS = {s["attr"]: s for s in PARAMS}
 
 
 def maya_main_window():
@@ -35,7 +37,8 @@ class StairPanel(QtWidgets.QDialog):
         super().__init__(parent)
         self.setWindowTitle("楼梯生成器")
         self._jobs = []
-        self._widgets = {}
+        self._widgets = {}       # attr -> 取值控件（SpinBox / ComboBox）
+        self._sliders = {}       # attr -> QSlider（enum 参数没有）
         self._updating = False
         self._build_ui()
 
@@ -53,9 +56,9 @@ class StairPanel(QtWidgets.QDialog):
             box = QtWidgets.QGroupBox(title)
             form = QtWidgets.QFormLayout(box)
             for attr in attrs:
-                w = self._make_widget(specs[attr])
+                row, w = self._make_widget(specs[attr])
                 self._widgets[attr] = w
-                form.addRow(specs[attr]["label"], w)
+                form.addRow(specs[attr]["label"], row)
             lay.addWidget(box)
         self.btn_bake = QtWidgets.QPushButton("烘焙定型")
         lay.addWidget(self.btn_bake)
@@ -64,21 +67,58 @@ class StairPanel(QtWidgets.QDialog):
         self.combo_target.currentTextChanged.connect(self._on_target_changed)
 
     def _make_widget(self, spec):
+        """返回 (整行控件, 取值控件)。数值参数是「滑杆 + 数值框」，enum 仍是下拉。"""
         attr = spec["attr"]
         if spec["kind"] == "enum":
             w = QtWidgets.QComboBox()
             w.addItems(list(spec["options"]))
             w.currentIndexChanged.connect(lambda v, a=attr: self._to_node(a, v))
-        elif spec["kind"] == "int":
-            w = QtWidgets.QSpinBox()
-            w.setRange(spec["min"], spec["max"])
-            w.valueChanged.connect(lambda v, a=attr: self._to_node(a, v))
+            return w, w
+
+        if spec["kind"] == "int":
+            box = QtWidgets.QSpinBox()
         else:
-            w = QtWidgets.QDoubleSpinBox()
-            w.setRange(spec["min"], spec["max"])
-            w.setDecimals(1)
-            w.valueChanged.connect(lambda v, a=attr: self._to_node(a, v))
-        return w
+            box = QtWidgets.QDoubleSpinBox()
+            box.setDecimals(1)
+        box.setRange(spec["min"], spec["max"])
+        box.valueChanged.connect(lambda v, a=attr, s=spec: self._on_box(a, s, v))
+
+        slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        slider.setRange(to_slider(spec, spec["min"]), to_slider(spec, spec["max"]))
+        slider.valueChanged.connect(lambda t, s=spec: self._on_slider(s, t))
+        # 一次拖动 = 一步撤销：按下开 chunk、松开关闭，否则拖一下会刷爆 undo 队列
+        slider.sliderPressed.connect(
+            lambda: cmds.undoInfo(openChunk=True, chunkName="stairSlider"))
+        slider.sliderReleased.connect(lambda: cmds.undoInfo(closeChunk=True))
+        self._sliders[attr] = slider
+
+        row = QtWidgets.QWidget()
+        h = QtWidgets.QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(slider, 1)
+        h.addWidget(box)
+        return row, box
+
+    def _on_slider(self, spec, tick):
+        """滑杆 -> 数值框；再由数值框写回节点，保证通往节点只有一条路径"""
+        if self._updating:
+            return
+        self._widgets[spec["attr"]].setValue(from_slider(spec, tick))
+
+    def _on_box(self, attr, spec, value):
+        self._sync_slider(attr, spec, value)
+        self._to_node(attr, value)
+
+    def _sync_slider(self, attr, spec, value):
+        """数值框 -> 滑杆；期间置 _updating，防止绕回 _on_slider 形成回环"""
+        slider = self._sliders.get(attr)
+        if slider is None:
+            return
+        prev, self._updating = self._updating, True
+        try:
+            slider.setValue(to_slider(spec, value))
+        finally:
+            self._updating = prev
 
     # ---------- 数据流 ----------
     def target(self):
@@ -102,6 +142,9 @@ class StairPanel(QtWidgets.QDialog):
                     w.setCurrentIndex(int(v))
                 else:
                     w.setValue(v)
+                    slider = self._sliders.get(attr)
+                    if slider is not None:
+                        slider.setValue(to_slider(_SPECS[attr], v))
         finally:
             self._updating = False
 
@@ -123,6 +166,8 @@ class StairPanel(QtWidgets.QDialog):
         ok = bool(node and cmds.objExists(node))
         for w in self._widgets.values():
             w.setEnabled(ok)
+        for slider in self._sliders.values():
+            slider.setEnabled(ok)
         self.btn_bake.setEnabled(ok)
         if ok:
             self._from_node()

@@ -194,19 +194,22 @@ Maya Stair Plugin/
 │  └─ stairGeneratorPlugin.py       # 插件入口：注册节点 + stairGenCreate 命令
 ├─ scripts/stair_generator/
 │  ├─ __init__.py
+│  ├─ params.py                     # StairParams + PARAMS 元数据 + 钳制/滑杆换算（纯 Python）
 │  ├─ node.py                       # StairGeneratorNode（MPxNode：属性定义 + compute）
 │  ├─ layout.py                     # 布局求解（纯 Python）
-│  ├─ mesh_buffer.py                # MeshBuffer 几何原语
+│  ├─ mesh_buffer.py                # MeshBuffer 几何原语（六面体 / 棱柱 / 盒式 UV）
 │  ├─ parts/
 │  │  ├─ treads.py  risers.py  stringers.py  railings.py
 │  ├─ materials.py                  # 四材质创建/复用与指定
 │  ├─ create_cmd.py                 # stairGenCreate（MPxCommand，undo 支持）
 │  ├─ bake.py                       # 烘焙定型
-│  ├─ ui/panel.py                   # PySide6 参数面板
-│  └─ shelf.py                      # shelf 按钮
+│  ├─ ui/panel.py                   # PySide6 参数面板（滑杆 + 数值框）
+│  ├─ shelf.py                      # shelf 按钮
+│  └─ installer.py                  # 安装逻辑（.mod 模块描述文件）
 ├─ icons/stairGen.png
 └─ tests/
-   ├─ test_layout.py                # pytest 纯单测
+   ├─ test_params.py  test_layout.py  test_mesh_buffer.py    # pytest 纯单测
+   ├─ test_treads.py  test_risers.py  test_stringers.py  test_railings.py
    └─ test_smoke_maya.py            # mayapy 冒烟测试
 ```
 
@@ -218,7 +221,10 @@ Maya Stair Plugin/
 |---|---|---|
 | M1 | 节点跑通：直梯踏板 + 创建命令 + 实时重建 | node / mesh_buffer / treads / create_cmd / materials |
 | M2 | 踢面 + 两种侧梁样式 | risers / stringers |
-| M3 | L / U 布局求解 + 转折平台 | layout |
+| M3 | L / U 布局求解 + 转折平台 | layout / treads(`_landing_board`) / stringers(`_landing_beams`) |
 | M4 | 栏杆（扶手 + 立柱） | railings |
 | M5 | PySide6 参数面板 | ui/panel |
-| M6 | 烘焙定型 + 安装分发 + 测试 | bake / install.mel / shelf / tests |
+| M6 | 烘焙定型 + 安装分发 + 测试 | bake / install.mel / shelf / installer / tests |
+
+> M3 会回头修改 M1/M2 已写好的 `treads.py` 与 `stringers.py`——平台的板与梁分别由这两个模块承担。
+> 这不是返工，而是 `Flight` / `Landing` 多态见效的一课：布局层新增一种元素，构件层只加一个分支。

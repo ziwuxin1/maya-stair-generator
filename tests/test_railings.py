@@ -33,3 +33,12 @@ def test_l_has_landing_rails():
     railings.build(solve(p), p, buf)
     # f1(n=5,L=150): 每侧 1+4=5；f2(n=6,L=180): 每侧 1+5=6；平台 2 边: 每边 1+(ceil(120/50)+1)=1+4=5
     assert buf.face_count == ((5 + 6) * 2 + 5 * 2) * 6
+
+
+def test_l_landing_rail_filters_by_side():
+    p = clamp_params(StairParams(stair_type=L_SHAPE, rail_side=RAIL_LEFT))
+    buf = MeshBuffer()
+    railings.build(solve(p), p, buf)
+    # 左转 L 的平台侧边在 -x（右侧），选 Left 时被过滤掉，只剩远端边
+    # 跑段仅左侧：f1 五个 + f2 六个 = 11；平台远端边 1 扶手 + 4 立柱 = 5
+    assert buf.face_count == (11 + 5) * 6

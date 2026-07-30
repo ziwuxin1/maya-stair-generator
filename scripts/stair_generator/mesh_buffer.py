@@ -59,6 +59,33 @@ class MeshBuffer:
             (x0, y_top_front, s0), (x1, y_top_front, s0),
             (x1, y_top_back, s1), (x0, y_top_back, s1))])
 
+    def append_prism(self, frame, x_range, profile):
+        """沿 x 方向挤出一个 (s, y) 截面多边形（锯齿侧梁用）。
+
+        profile 按侧视图（s 向右、y 向上）逆时针给点。
+        产出 2 个端盖 n 边形 + len(profile) 个侧面四边形。
+        """
+        x0, x1 = x_range
+        n = len(profile)
+        base = len(self.points)
+        lo = [frame.to_world(x0, y, s) for (s, y) in profile]
+        hi = [frame.to_world(x1, y, s) for (s, y) in profile]
+        self.points.extend(lo)
+        self.points.extend(hi)
+        # 侧视逆时针对应 -x 法线：x0 端盖用原序，x1 端盖用逆序，两端法线才都朝外
+        self._append_polygon([base + i for i in range(n)], lo)
+        self._append_polygon([base + n + i for i in reversed(range(n))],
+                             list(reversed(hi)))
+        for i in range(n):
+            j = (i + 1) % n
+            self._append_polygon([base + i, base + n + i, base + n + j, base + j],
+                                 [lo[i], hi[i], hi[j], lo[j]])
+
+    def _append_polygon(self, indices, pts):
+        self.face_counts.append(len(indices))
+        self.face_connects.extend(indices)
+        self._append_face_uvs(pts)
+
     def _append_face_uvs(self, pts):
         """盒式投影：取面法线主轴，把其余两轴坐标缩放为 UV（每面独立 4 个 UV）"""
         n = _face_normal(pts)

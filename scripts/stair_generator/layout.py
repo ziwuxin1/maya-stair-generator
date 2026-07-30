@@ -32,10 +32,14 @@ class Flight:
 
 @dataclass(frozen=True)
 class Edge:
-    """平台外沿边（平台局部 (x, s) 坐标），inward 指向平台内部"""
+    """平台外沿边（平台局部 (x, s) 坐标），inward 指向平台内部
+
+    side: +1 = 左(+x)侧边，-1 = 右(-x)侧边，0 = 远端边（坠落面，不按 railSide 过滤）
+    """
     a: tuple
     b: tuple
     inward: tuple
+    side: int = 0
 
 
 @dataclass
@@ -84,7 +88,7 @@ def solve(p):
         outer_x = -sgn * (w / 2.0)               # 出口对侧边
         landing.outer_edges = [
             Edge((-w / 2.0, w), (w / 2.0, w), (0.0, -1.0)),        # 远端边
-            Edge((outer_x, 0.0), (outer_x, w), (sgn, 0.0)),
+            Edge((outer_x, 0.0), (outer_x, w), (sgn, 0.0), int(-sgn)),
         ]
         f2 = Flight(Frame(lf.to_world(sgn * w / 2.0, top, w / 2.0), (sgn, 0.0, 0.0)), steps2, li)
         return [f1, landing, f2]
@@ -96,8 +100,8 @@ def solve(p):
     landing = Landing(lf, x_min, x_max, w, top)
     landing.outer_edges = [
         Edge((x_min, w), (x_max, w), (0.0, -1.0)),                 # 远端边
-        Edge((x_min, 0.0), (x_min, w), (1.0, 0.0)),
-        Edge((x_max, 0.0), (x_max, w), (-1.0, 0.0)),
+        Edge((x_min, 0.0), (x_min, w), (1.0, 0.0), -1),
+        Edge((x_max, 0.0), (x_max, w), (-1.0, 0.0), 1),
     ]
     f2 = Flight(Frame(lf.to_world(x2, top, 0.0), (0.0, 0.0, -1.0)), steps2, li)
     return [f1, landing, f2]

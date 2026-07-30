@@ -1,4 +1,12 @@
-from stair_generator.params import StairParams, clamp_params, clamp_notes, L_SHAPE
+from stair_generator.params import (
+    PARAMS,
+    StairParams,
+    clamp_notes,
+    clamp_params,
+    from_slider,
+    to_slider,
+    L_SHAPE,
+)
 
 
 def test_defaults():
@@ -38,3 +46,29 @@ def test_clamp_notes_reports_both_clamps():
 
 def test_clamp_notes_empty_when_valid():
     assert clamp_notes(StairParams()) == []
+
+
+def test_slider_float_scales_by_ten():
+    spec = dict(kind="float")
+    assert to_slider(spec, 240.0) == 2400
+    assert from_slider(spec, 2400) == 240.0
+    assert to_slider(spec, 4.5) == 45          # 数值框是 1 位小数，刻度一一对应
+    assert from_slider(spec, 45) == 4.5
+
+
+def test_slider_int_maps_directly():
+    spec = dict(kind="int")
+    assert to_slider(spec, 12) == 12
+    assert from_slider(spec, 12) == 12
+    assert isinstance(from_slider(spec, 12), int)
+
+
+def test_slider_covers_every_numeric_param_bound():
+    # 量程直接取 PARAMS 的 min/max，每个数值参数的两端都要能整数化且往返一致
+    for spec in PARAMS:
+        if spec["kind"] == "enum":
+            continue
+        for bound in (spec["min"], spec["max"]):
+            tick = to_slider(spec, bound)
+            assert isinstance(tick, int)
+            assert abs(from_slider(spec, tick) - bound) < 1e-9

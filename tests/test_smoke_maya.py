@@ -38,7 +38,8 @@ cmds.setAttr(gen + ".stepCount", 12)
 
 # 锯齿侧梁
 cmds.setAttr(gen + ".stringerStyle", 1)
-assert faces("StringerShape") == 12 * 2 * 6                 # 144
+# 每侧一个实心棱柱：2 端盖 + (2n+2) 侧面 = 2n+4 面
+assert faces("StringerShape") == (2 * 12 + 4) * 2           # 56
 cmds.setAttr(gen + ".stringerStyle", 0)
 
 # L 型 / U 型

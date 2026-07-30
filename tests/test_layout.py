@@ -50,3 +50,14 @@ def test_edge_rect():
     assert edge_rect(far, 8.0) == (-60.0, 60.0, 112.0, 120.0)
     side = Edge((-60.0, 0.0), (-60.0, 120.0), (1.0, 0.0))
     assert edge_rect(side, 8.0) == (-60.0, -52.0, 0.0, 120.0)
+
+
+def test_l_landing_edges_carry_side():
+    landing = solve(StairParams(stair_type=L_SHAPE))[1]
+    # 远端边中性(0)；左转时出口对侧边在 -x，即右侧(-1)
+    assert [e.side for e in landing.outer_edges] == [0, -1]
+
+
+def test_u_landing_edges_carry_side():
+    landing = solve(StairParams(stair_type=U_SHAPE))[1]
+    assert [e.side for e in landing.outer_edges] == [0, -1, 1]
