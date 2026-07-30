@@ -73,8 +73,10 @@ def _center_column(sp, p, buf):
     """螺旋梯用中心柱代替侧梁：从踏板底面之下贯到最高一阶；中心半径为 0 时没有柱子"""
     if sp.inner_radius <= 0.0:
         return
+    # append_cylinder 收的是世界坐标，不经过 Spiral.point()，楼层高度得自己叠上去
     buf.append_cylinder((0.0, 0.0), sp.inner_radius,
-                        (-p.tread_thickness, sp.step_count * sp.riser_height),
+                        (sp.y_start - p.tread_thickness,
+                         sp.y_start + sp.step_count * sp.riser_height),
                         COLUMN_SEGMENTS)
 
 

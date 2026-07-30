@@ -39,3 +39,16 @@ def test_spiral_treads_count_and_winding():
         n = _face_normal(pts)
         mid = [sum(pt[k] for pt in pts) / len(pts) for k in range(3)]
         assert sum(n[k] * (mid[k] - ctr[k]) for k in range(3)) > 0.0
+
+
+def test_multi_floor_scales_tread_count():
+    # 多层是单层结果的整份复制，踏板面数应严格成倍
+    def face_count(**kw):
+        p = StairParams(**kw)
+        buf = MeshBuffer()                             # 每次都用干净的缓冲
+        treads.build(solve(p), p, buf)
+        return buf.face_count
+
+    assert face_count(floor_count=3) == 3 * face_count(floor_count=1)
+    assert (face_count(stair_type=SPIRAL, floor_count=2)
+            == 2 * face_count(stair_type=SPIRAL, floor_count=1))

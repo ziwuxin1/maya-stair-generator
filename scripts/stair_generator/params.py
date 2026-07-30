@@ -31,6 +31,8 @@ class StairParams:
     target_riser: float = 17.5
     center_radius: float = 20.0
     sweep_angle: float = 360.0
+    # total_height 是“每层”层高，step_count 是“每层”台阶数，建筑总高 = floor_count * total_height
+    floor_count: int = 1
 
     @property
     def riser_height(self):
@@ -60,6 +62,7 @@ PARAMS = (
     dict(attr="targetRiser", field="target_riser", label="目标踏步高", kind="float", min=5.0, max=30.0),
     dict(attr="centerRadius", field="center_radius", label="中心半径", kind="float", min=0.0, max=500.0),
     dict(attr="sweepAngle", field="sweep_angle", label="总转角", kind="float", min=15.0, max=1440.0),
+    dict(attr="floorCount", field="floor_count", label="层数", kind="int", min=1, max=20),
 )
 
 _FLOAT_MIN = dict(total_height=10.0, stair_width=10.0, step_depth=5.0, tread_thickness=0.5,
@@ -96,6 +99,9 @@ def clamp_params(p):
     li = min(max(1, p.landing_index), sc - 1)
     if li != p.landing_index:
         kw["landing_index"] = li
+    fc = max(1, min(20, p.floor_count))
+    if fc != p.floor_count:
+        kw["floor_count"] = fc
     return replace(p, **kw) if kw else p
 
 

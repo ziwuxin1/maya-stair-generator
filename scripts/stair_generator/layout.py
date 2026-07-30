@@ -1,6 +1,6 @@
 """布局求解：参数 -> 跑段/平台描述。纯 Python，零 Maya 依赖，可独立单测。"""
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .params import STRAIGHT, L_SHAPE, SPIRAL, TURN_LEFT
 
@@ -45,7 +45,7 @@ class Edge:
 
 @dataclass
 class Landing:
-    frame: Frame            # 与第一跑同向，origin.y = 0（高度用 top_height 绝对值）
+    frame: Frame            # 与第一跑同向；单层时 origin.y=0，多层时由 origin.y 承载楼层高度
     x_min: float
     x_max: float
     depth: float
@@ -61,10 +61,13 @@ class Spiral:
     outer_radius: float
     theta_step: float          # 每阶转角（弧度）
     riser_height: float
+    theta_start: float = 0.0   # 整段起始转角（多层时接上一层的终点，默认 0 即单层原状）
+    y_start: float = 0.0       # 整段起始高度（同上）
 
     def point(self, r, y, theta):
         """极坐标 -> 世界。theta=0 指向 +Z（与直梯第一跑同向），theta 增大转向 +X"""
-        return (r * math.sin(theta), y, r * math.cos(theta))
+        t = theta + self.theta_start
+        return (r * math.sin(t), y + self.y_start, r * math.cos(t))
 
 
 def edge_rect(edge, thickness):
@@ -84,7 +87,19 @@ def edge_rect(edge, thickness):
     return (x_lo, x_hi, s_lo, s_hi)
 
 
-def solve(p):
+def _rot_y(v, a):
+    """绕 Y 轴转 a 弧度；a=0 时按原值返回，保证单层结果逐位不变"""
+    if a == 0.0:
+        return v
+    c, s = math.cos(a), math.sin(a)
+    return (v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c)
+
+
+def _vadd(a, b):
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def _solve_floor(p):
     """StairParams -> [Flight]、[Spiral] 或 [Flight, Landing, Flight]"""
     h, w, d = p.riser_height, p.stair_width, p.step_depth
     if p.stair_type == STRAIGHT:
@@ -126,3 +141,53 @@ def solve(p):
     ]
     f2 = Flight(Frame(lf.to_world(x2, top, 0.0), (0.0, 0.0, -1.0)), steps2, li)
     return [f1, landing, f2]
+
+
+def _floor_exit(p):
+    """一层走完时的位姿 (绕 Y 转角, 平移量)，也就是下一层的起点"""
+    H = p.total_height                           # 每层层高
+    n = p.step_count                             # 每层台阶数
+    d = p.step_depth
+    w = p.stair_width
+    sgn = 1.0 if p.turn_direction == TURN_LEFT else -1.0
+    li = p.landing_index
+    steps2 = n - li
+    entry_z = (li - 1) * d
+    if p.stair_type == STRAIGHT:
+        return 0.0, (0.0, H, n * d)
+    if p.stair_type == SPIRAL:
+        return n * (sgn * math.radians(p.sweep_angle) / n), (0.0, H, 0.0)
+    if p.stair_type == L_SHAPE:
+        return sgn * math.pi / 2.0, (sgn * (w / 2.0 + steps2 * d), H, entry_z + w / 2.0)
+    # U 型：折返 180°
+    return math.pi, (sgn * (w + p.flight_gap), H, entry_z - steps2 * d)
+
+
+def _place(el, ang, off):
+    """单层元素先绕 Y 转 ang 再平移 off，返回新对象（原对象不动）"""
+    if isinstance(el, Spiral):
+        # 螺旋梯以 Y 轴为中心，横向偏移恒为零，只需接续转角与高度
+        return replace(el, theta_start=el.theta_start + ang, y_start=el.y_start + off[1])
+    origin = _vadd(_rot_y(el.frame.origin, ang), off)
+    direction = _rot_y(el.frame.direction, ang)
+    if isinstance(el, Flight):
+        return Flight(Frame(origin, direction), el.step_count, el.start_step, el.ends_in_landing)
+    # top_height 是平台局部高度：各构件都以它作为 to_world 的 y 传入，origin.y 会再加一次。
+    # 所以楼层的纵向偏移只能加在 origin 上，这里加就成了双重计数。
+    # 平台外沿边用平台局部 (x, s) 坐标，世界变换碰不到它们，原样拷一份即可。
+    return Landing(Frame(origin, direction), el.x_min, el.x_max, el.depth,
+                   el.top_height, list(el.outer_edges))
+
+
+def solve(p):
+    """StairParams -> 布局元素列表；floor_count > 1 时逐层接续上一层的终点"""
+    base = _solve_floor(p)
+    if p.floor_count <= 1:
+        return base                      # 短路：单层结果与改动前逐位一致
+    angle, step = _floor_exit(p)
+    out, ang, off = [], 0.0, (0.0, 0.0, 0.0)
+    for _ in range(p.floor_count):
+        out.extend(_place(el, ang, off) for el in base)
+        off = _vadd(off, _rot_y(step, ang))
+        ang += angle
+    return out

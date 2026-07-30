@@ -124,3 +124,20 @@ def test_params_table_has_new_entries():
     for attr in ("smoothAngle", "stepMode", "targetRiser"):
         assert attr in attrs
     assert next(s for s in PARAMS if s["attr"] == "totalHeight")["label"] == "层高"
+
+
+def test_floor_count_default_is_one():
+    # 默认单层，改动前后的结果必须逐位一致
+    assert StairParams().floor_count == 1
+
+
+def test_floor_count_is_clamped():
+    # 层数量程 [1, 20]，两端越界都要被拉回
+    assert clamp_params(StairParams(floor_count=0)).floor_count == 1
+    assert clamp_params(StairParams(floor_count=99)).floor_count == 20
+
+
+def test_params_table_has_floor_count():
+    attrs = [spec["attr"] for spec in PARAMS]
+    assert "floorCount" in attrs
+    assert next(s for s in PARAMS if s["attr"] == "floorCount")["label"] == "层数"

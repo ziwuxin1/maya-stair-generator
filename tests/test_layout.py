@@ -89,3 +89,68 @@ def test_spiral_point_at_zero_is_plus_z():
     assert abs(x) < 1e-9 and abs(z - 50.0) < 1e-9 and y == 7.0   # theta=0 指向 +Z
     x2, y2, z2 = sp.point(50.0, 7.0, math.pi / 2.0)
     assert abs(x2 - 50.0) < 1e-9 and abs(z2) < 1e-9 and y2 == 7.0  # theta 增大转向 +X
+
+
+def _close(a, b, tol=1e-9):
+    """逐分量近似比较三元组：绕 Y 转 pi/2 会留下 ~6e-17 残差，不能用精确相等"""
+    return all(abs(u - v) < tol for u, v in zip(a, b))
+
+
+def test_single_floor_is_bit_identical():
+    """floor_count=1 走短路分支，结果与不填层数时逐位一致（这是既有单层测试仍然成立的前提）"""
+    base = solve(StairParams())
+    one = solve(StairParams(floor_count=1))
+    assert len(base) == len(one)
+    for eb, eo in zip(base, one):
+        assert eb.frame.origin == eo.frame.origin          # 不留公差：必须逐位相同
+        assert eb.frame.direction == eo.frame.direction
+
+
+def test_straight_three_floors():
+    """直梯 3 层：每层沿 +Z 接续 12*30，并抬高一个层高 240"""
+    els = solve(StairParams(floor_count=3))
+    assert len(els) == 3
+    assert [f.frame.origin for f in els] == [(0.0, 0.0, 0.0),
+                                             (0.0, 240.0, 360.0),
+                                             (0.0, 480.0, 720.0)]
+    assert all(f.frame.direction == (0.0, 0.0, 1.0) for f in els)   # 直梯不转向，无浮点残差
+
+
+def test_u_floors_alternate_direction():
+    """U 型每层掉头 180 度：第 2 层首跑朝 -Z，第 3 层转回 +Z"""
+    els = solve(StairParams(stair_type=U_SHAPE, floor_count=3))
+    assert len(els) == 9                                   # 每层 [跑段, 平台, 跑段]
+    f2, f3 = els[3], els[6]                                # 第 2、3 层的首跑
+    assert _close(f2.frame.direction, (0.0, 0.0, -1.0))
+    assert _close(f3.frame.direction, (0.0, 0.0, 1.0))
+    assert f2.frame.origin[1] == 240.0                     # 第 2 层从一个层高处起步
+
+
+def test_l_floor_two_is_rotated_90():
+    """L 型左转（默认旋向）：第 2 层整体绕 Y 转 90 度，首跑改朝 +X"""
+    els = solve(StairParams(stair_type=L_SHAPE, floor_count=2))
+    assert len(els) == 6
+    f2 = els[3]
+    assert _close(f2.frame.direction, (1.0, 0.0, 0.0))
+    assert f2.frame.origin[1] == 240.0
+
+
+def test_spiral_floors_continue_rotation():
+    """螺旋梯 3 层：默认总转角 360，逐层接续 theta 与高度"""
+    els = solve(StairParams(stair_type=SPIRAL, floor_count=3))
+    assert len(els) == 3
+    for sp, theta, y in zip(els, (0.0, 2 * math.pi, 4 * math.pi), (0.0, 240.0, 480.0)):
+        assert abs(sp.theta_start - theta) < 1e-9          # 每阶转角累加，允许浮点残差
+        assert abs(sp.y_start - y) < 1e-9
+
+
+def test_landing_top_height_follows_floor():
+    """平台面高随层号整体抬升一个层高。
+
+    回归防线：各构件都把 top_height 当作 to_world 的局部 y 传入，origin.y 会再加一次，
+    所以楼层偏移只能加在 origin 上。若 top_height 也被加上偏移，实际高度会翻倍。
+    """
+    l1, l2 = solve(StairParams(stair_type=U_SHAPE, floor_count=2))[1::3]
+    assert l2.top_height == l1.top_height              # 局部高度不含楼层偏移
+    world = lambda l: l.frame.origin[1] + l.top_height  # 构件看到的绝对面高
+    assert world(l2) == world(l1) + 240.0
