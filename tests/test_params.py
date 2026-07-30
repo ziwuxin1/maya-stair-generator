@@ -6,6 +6,8 @@ from stair_generator.params import (
     from_slider,
     to_slider,
     L_SHAPE,
+    BY_COUNT,
+    BY_RISER,
 )
 
 
@@ -72,3 +74,35 @@ def test_slider_covers_every_numeric_param_bound():
             tick = to_slider(spec, bound)
             assert isinstance(tick, int)
             assert abs(from_slider(spec, tick) - bound) < 1e-9
+
+
+def test_by_riser_derives_step_count():
+    # 240/17.5 = 13.71，四舍五入取 14 级，实际踏步高随之落到 240/14
+    c = clamp_params(StairParams(step_mode=BY_RISER, total_height=240.0, target_riser=17.5))
+    assert c.step_count == 14
+    assert abs(c.riser_height - 240.0 / 14) < 1e-9
+
+
+def test_by_riser_respects_lu_minimum():
+    # round(20/30) 只推出 1 级，L 型最小 3 级仍要生效；landing_index 给 1 以隔离出仅台阶数被钳制
+    p = StairParams(stair_type=L_SHAPE, step_mode=BY_RISER, total_height=20.0,
+                    target_riser=30.0, landing_index=1)
+    assert clamp_params(p).step_count == 3
+    assert len(clamp_notes(p)) == 1
+
+
+def test_by_count_ignores_target_riser():
+    # BY_COUNT 下目标踏步高只是待用值，不参与台阶数推导
+    assert StairParams().step_mode == BY_COUNT
+    assert clamp_params(StairParams(target_riser=5.0)).step_count == 12
+
+
+def test_smooth_angle_default():
+    assert StairParams().smooth_angle == 30.0
+
+
+def test_params_table_has_new_entries():
+    attrs = [spec["attr"] for spec in PARAMS]
+    for attr in ("smoothAngle", "stepMode", "targetRiser"):
+        assert attr in attrs
+    assert next(s for s in PARAMS if s["attr"] == "totalHeight")["label"] == "层高"

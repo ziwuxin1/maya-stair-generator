@@ -5,6 +5,7 @@ STRAIGHT, L_SHAPE, U_SHAPE = 0, 1, 2
 CLOSED, SAWTOOTH = 0, 1
 RAIL_NONE, RAIL_LEFT, RAIL_RIGHT, RAIL_BOTH = 0, 1, 2, 3
 TURN_LEFT, TURN_RIGHT = 0, 1
+BY_COUNT, BY_RISER = 0, 1
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,9 @@ class StairParams:
     landing_index: int = 6
     turn_direction: int = TURN_LEFT
     flight_gap: float = 10.0
+    smooth_angle: float = 30.0
+    step_mode: int = BY_COUNT
+    target_riser: float = 17.5
 
     @property
     def riser_height(self):
@@ -35,7 +39,7 @@ class StairParams:
 PARAMS = (
     dict(attr="stairType", field="stair_type", label="梯型", kind="enum", options=("Straight", "L", "U")),
     dict(attr="stepCount", field="step_count", label="台阶数", kind="int", min=2, max=100),
-    dict(attr="totalHeight", field="total_height", label="总高", kind="float", min=10.0, max=10000.0),
+    dict(attr="totalHeight", field="total_height", label="层高", kind="float", min=10.0, max=10000.0),
     dict(attr="stairWidth", field="stair_width", label="梯宽", kind="float", min=10.0, max=2000.0),
     dict(attr="stepDepth", field="step_depth", label="进深", kind="float", min=5.0, max=200.0),
     dict(attr="treadThickness", field="tread_thickness", label="踏板厚", kind="float", min=0.5, max=20.0),
@@ -49,11 +53,14 @@ PARAMS = (
     dict(attr="landingIndex", field="landing_index", label="平台位置", kind="int", min=1, max=99),
     dict(attr="turnDirection", field="turn_direction", label="转折方向", kind="enum", options=("Left", "Right")),
     dict(attr="flightGap", field="flight_gap", label="U型间隙", kind="float", min=0.0, max=200.0),
+    dict(attr="smoothAngle", field="smooth_angle", label="软硬边阈值", kind="float", min=0.0, max=180.0),
+    dict(attr="stepMode",    field="step_mode",   label="台阶数来源", kind="enum", options=("ByCount", "ByRiser")),
+    dict(attr="targetRiser", field="target_riser", label="目标踏步高", kind="float", min=5.0, max=30.0),
 )
 
 _FLOAT_MIN = dict(total_height=10.0, stair_width=10.0, step_depth=5.0, tread_thickness=0.5,
                   stringer_width=1.0, rail_height=20.0, post_spacing=10.0, post_width=1.0,
-                  rail_radius=0.5, flight_gap=0.0)
+                  rail_radius=0.5, flight_gap=0.0, smooth_angle=0.0, target_riser=5.0)
 
 
 def clamp_params(p):
@@ -62,7 +69,11 @@ def clamp_params(p):
     for f, mn in _FLOAT_MIN.items():
         if getattr(p, f) < mn:
             kw[f] = mn
-    sc = max(2, p.step_count)
+    if p.step_mode == BY_RISER:
+        # 层高 ÷ 目标踏步高 取最接近的整数阶数，实际踏步高再由 total_height / step_count 反算，所以结果通常与目标值略有出入
+        sc = max(2, min(100, int(round(kw.get("total_height", p.total_height) / kw.get("target_riser", p.target_riser)))))
+    else:
+        sc = max(2, p.step_count)
     if p.stair_type != STRAIGHT:
         sc = max(3, sc)
     if sc != p.step_count:

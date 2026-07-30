@@ -70,3 +70,35 @@ def test_append_prism_normals_point_outward():
         # 凸棱柱：每个面的法线必须背离整体质心
         assert sum(normal[k] * (fc[k] - center[k]) for k in range(3)) > 0, face
         at += count
+
+
+def test_edge_smoothing_box_is_all_hard():
+    b = MeshBuffer()
+    b.append_box(_frame(), (-1.0, 1.0), (0.0, 2.0), (0.0, 3.0))
+    soft = b.edge_smoothing(30.0)
+    assert soft                                        # 盒体每条棱都是 90 度折角
+    assert all(v is False for v in soft.values())
+
+
+# 这里故意直接调用私有的 _append_polygon：MeshBuffer 的公开图元
+# 从不产出「共享顶点且共面」的两个面，只能手工拼出这种拓扑
+def test_edge_smoothing_coplanar_pair_is_soft():
+    b = MeshBuffer()
+    pts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 1.0),
+           (0.0, 0.0, 1.0), (2.0, 0.0, 0.0), (2.0, 0.0, 1.0)]
+    b.points.extend(pts)
+    b._append_polygon([0, 1, 2, 3], [pts[i] for i in (0, 1, 2, 3)])
+    b._append_polygon([1, 4, 5, 2], [pts[i] for i in (1, 4, 5, 2)])
+    soft = b.edge_smoothing(30.0)
+    assert soft[frozenset((1, 2))] is True             # 共享棱：两面夹角 0 度
+    assert soft[frozenset((0, 1))] is False            # 边界棱只有 1 个面
+
+
+def test_edge_smoothing_threshold_zero_hardens_everything():
+    b = MeshBuffer()
+    pts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 1.0),
+           (0.0, 0.0, 1.0), (2.0, 0.0, 0.0), (2.0, 0.0, 1.0)]
+    b.points.extend(pts)
+    b._append_polygon([0, 1, 2, 3], [pts[i] for i in (0, 1, 2, 3)])
+    b._append_polygon([1, 4, 5, 2], [pts[i] for i in (1, 4, 5, 2)])
+    assert b.edge_smoothing(0.0)[frozenset((1, 2))] is False   # 判据是严格小于阈值

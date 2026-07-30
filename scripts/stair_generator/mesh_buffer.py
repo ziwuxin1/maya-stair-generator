@@ -4,6 +4,8 @@
 4-7 = 顶环 (y1)，与底环同序一一对应。
 """
 
+import math
+
 UV_SCALE = 0.01        # 盒式投影：1cm = 0.01 UV（1 米一个 0-1 循环）
 
 # 六面体 6 个面（外向法线，Maya 逆时针绕序；索引对应模块头部的八角点约定）
@@ -81,6 +83,26 @@ class MeshBuffer:
             self._append_polygon([base + i, base + n + i, base + n + j, base + j],
                                  [lo[i], hi[i], hi[j], lo[j]])
 
+    def edge_smoothing(self, threshold_deg):
+        """返回 {frozenset({vi, vj}): 是否软边}"""
+        cos_limit = math.cos(math.radians(threshold_deg))
+        shared = {}            # 边 -> 相邻面的单位法线列表（退化面记 None）
+        start = 0
+        for cnt in self.face_counts:
+            loop = self.face_connects[start:start + cnt]
+            start += cnt
+            n = _unit_normal(_face_normal([self.points[i] for i in loop]))
+            for k in range(cnt):
+                key = frozenset((loop[k], loop[(k + 1) % cnt]))
+                shared.setdefault(key, []).append(n)
+        result = {}
+        for key, normals in shared.items():
+            # 只有恰好 2 个面共享、两端点不重合、且法线夹角严格小于阈值的边才是软边
+            ok = len(key) == 2 and len(normals) == 2 and None not in normals
+            result[key] = ok and sum(
+                a * b for a, b in zip(normals[0], normals[1])) > cos_limit
+        return result
+
     def _append_polygon(self, indices, pts):
         self.face_counts.append(len(indices))
         self.face_connects.extend(indices)
@@ -96,6 +118,14 @@ class MeshBuffer:
             self.us.append(pt[keep[0]] * UV_SCALE)
             self.vs.append(pt[keep[1]] * UV_SCALE)
         self.uv_ids.extend(range(base, base + len(pts)))
+
+
+def _unit_normal(n):
+    """单位化面法线；零长（退化面）返回 None"""
+    length = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+    if length < 1e-9:
+        return None
+    return (n[0] / length, n[1] / length, n[2] / length)
 
 
 def _face_normal(pts):

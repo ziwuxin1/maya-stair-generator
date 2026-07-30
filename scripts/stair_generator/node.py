@@ -70,7 +70,7 @@ class StairGeneratorNode(om.MPxNode):
                 builder(elements, p, buf)
                 bufs.append(buf)
             for out_name, buf in zip(self.OUTPUTS, bufs):
-                self._write_mesh(data, self.a_outputs[out_name], buf)
+                self._write_mesh(data, self.a_outputs[out_name], buf, p.smooth_angle)
             for out_name in self.OUTPUTS:            # 四路一次算全，全部标净
                 data.setClean(om.MPlug(self.thisMObject(), self.a_outputs[out_name]))
         except Exception as exc:                     # 防线 3：报错不崩溃，保留上次输出
@@ -96,7 +96,7 @@ class StairGeneratorNode(om.MPxNode):
         return clamp_params(raw)
 
     @staticmethod
-    def _write_mesh(data, attr, buf):
+    def _write_mesh(data, attr, buf, smooth_angle):
         mesh_data = om.MFnMeshData().create()
         fn = om.MFnMesh()
         if buf.points:
@@ -104,6 +104,16 @@ class StairGeneratorNode(om.MPxNode):
             fn.create(pts, buf.face_counts, buf.face_connects, parent=mesh_data)
             fn.setUVs(buf.us, buf.vs)
             fn.assignUVs(buf.face_counts, buf.uv_ids)
+            # MFnMesh.create 默认把所有边设为软边：实测生成的踏板 144 条边全是软边，
+            # 而 Maya 自建 polyCube 是全硬边。这里按面法线夹角整体重刷一遍软硬边。
+            soft = buf.edge_smoothing(smooth_angle)
+            ids, flags = [], []
+            for i in range(fn.numEdges):
+                vi, vj = fn.getEdgeVertices(i)
+                ids.append(i)
+                flags.append(soft.get(frozenset((vi, vj)), False))
+            fn.setEdgeSmoothings(ids, flags)      # 逐条 setEdgeSmoothing 会慢一个量级
+            fn.cleanupEdgeSmoothing()             # 批量设置后必须调用，否则法线不刷新
         else:
             # 空面组（如 railSide=None）：空 mesh。Maya 2026.3 上已实测：
             # 该调用接受空数组，cmds.polyEvaluate 返回整数 0。

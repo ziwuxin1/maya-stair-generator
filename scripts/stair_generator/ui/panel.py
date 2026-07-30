@@ -10,7 +10,7 @@ from ..params import PARAMS, from_slider, to_slider
 _panel = None
 
 GROUPS_UI = (
-    ("整体", ("stairType", "stepCount", "totalHeight", "stairWidth", "stepDepth", "treadThickness")),
+    ("整体", ("stairType", "stepMode", "stepCount", "targetRiser", "totalHeight", "stairWidth", "stepDepth", "treadThickness", "smoothAngle")),
     ("侧梁", ("stringerStyle", "stringerWidth")),
     ("栏杆", ("railSide", "railHeight", "postSpacing", "postWidth", "railRadius")),
     ("转折", ("landingIndex", "turnDirection", "flightGap")),
