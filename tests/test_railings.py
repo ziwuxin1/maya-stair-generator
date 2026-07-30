@@ -1,6 +1,6 @@
 from stair_generator.layout import solve
 from stair_generator.mesh_buffer import MeshBuffer
-from stair_generator.params import StairParams, L_SHAPE, RAIL_NONE, RAIL_LEFT, clamp_params
+from stair_generator.params import StairParams, L_SHAPE, RAIL_NONE, RAIL_LEFT, SPIRAL, clamp_params
 from stair_generator.parts import railings
 
 
@@ -42,3 +42,16 @@ def test_l_landing_rail_filters_by_side():
     # 左转 L 的平台侧边在 -x（右侧），选 Left 时被过滤掉，只剩远端边
     # 跑段仅左侧：f1 五个 + f2 六个 = 11；平台远端边 1 扶手 + 4 立柱 = 5
     assert buf.face_count == (11 + 5) * 6
+
+
+def test_spiral_railings_count():
+    p = StairParams(stair_type=SPIRAL)
+    buf = MeshBuffer()
+    railings.build(solve(p), p, buf)
+    # 每侧：n+1=13 立柱 + n=12 扶手段 = 25 个六面体，内外两侧共 50
+    assert buf.face_count == ((2 * 12 + 1) * 2) * 6
+
+    none = MeshBuffer()
+    q = StairParams(stair_type=SPIRAL, rail_side=RAIL_NONE)
+    railings.build(solve(q), q, none)
+    assert none.face_count == 0

@@ -1,11 +1,17 @@
-"""侧梁面组：Closed 封闭侧板 / Sawtooth 锯齿块，平台外沿水平梁（两样式共用）"""
-from ..layout import Flight, edge_rect
+"""侧梁面组：Closed 封闭侧板 / Sawtooth 锯齿块，平台外沿水平梁（两样式共用）；螺旋梯则是中心柱"""
+from ..layout import Flight, Spiral, edge_rect
 from ..params import CLOSED
+
+# 中心柱分 24 段 = 每段 15 度，小于默认 30 度软硬边阈值，
+# 所以柱子侧面会被自动判为软边，看起来是光滑的圆柱
+COLUMN_SEGMENTS = 24
 
 
 def build(elements, p, buf):
     for el in elements:
-        if isinstance(el, Flight):
+        if isinstance(el, Spiral):
+            _center_column(el, p, buf)
+        elif isinstance(el, Flight):
             if p.stringer_style == CLOSED:
                 _closed_plates(el, p, buf)
             else:
@@ -61,6 +67,15 @@ def _sawtooth_prisms(f, p, buf):
     profile = sawtooth_profile(n, p)
     for x0, x1 in _side_ranges(p):
         buf.append_prism(f.frame, (x0, x1), profile)
+
+
+def _center_column(sp, p, buf):
+    """螺旋梯用中心柱代替侧梁：从踏板底面之下贯到最高一阶；中心半径为 0 时没有柱子"""
+    if sp.inner_radius <= 0.0:
+        return
+    buf.append_cylinder((0.0, 0.0), sp.inner_radius,
+                        (-p.tread_thickness, sp.step_count * sp.riser_height),
+                        COLUMN_SEGMENTS)
 
 
 def _landing_beams(l, p, buf):

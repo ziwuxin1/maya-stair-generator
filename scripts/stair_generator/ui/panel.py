@@ -14,6 +14,7 @@ GROUPS_UI = (
     ("侧梁", ("stringerStyle", "stringerWidth")),
     ("栏杆", ("railSide", "railHeight", "postSpacing", "postWidth", "railRadius")),
     ("转折", ("landingIndex", "turnDirection", "flightGap")),
+    ("螺旋", ("centerRadius", "sweepAngle")),
 )
 
 _SPECS = {s["attr"]: s for s in PARAMS}

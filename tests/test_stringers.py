@@ -1,6 +1,6 @@
 from stair_generator.layout import solve
 from stair_generator.mesh_buffer import MeshBuffer
-from stair_generator.params import StairParams, L_SHAPE, SAWTOOTH, clamp_params
+from stair_generator.params import StairParams, L_SHAPE, SAWTOOTH, SPIRAL, clamp_params
 from stair_generator.parts import stringers
 
 
@@ -40,3 +40,18 @@ def test_l_closed_with_landing_beams():
     buf = MeshBuffer()
     stringers.build(solve(p), p, buf)
     assert buf.face_count == (2 + 2 + 2) * 6           # 两跑各 2 板 + 平台 2 梁
+
+
+def test_spiral_centre_column():
+    p = StairParams(stair_type=SPIRAL)
+    buf = MeshBuffer()
+    stringers.build(solve(p), p, buf)
+    assert buf.face_count == 24 + 2                    # 24 段柱面 + 上下端盖
+    assert len(buf.points) == 24 * 2                   # 上下两环各 24 点
+
+
+def test_spiral_no_column_when_radius_zero():
+    p = StairParams(stair_type=SPIRAL, center_radius=0.0)
+    buf = MeshBuffer()
+    stringers.build(solve(p), p, buf)
+    assert buf.face_count == 0                         # 中心半径为 0 时没有柱子

@@ -94,6 +94,55 @@ def test_edge_smoothing_coplanar_pair_is_soft():
     assert soft[frozenset((0, 1))] is False            # 边界棱只有 1 个面
 
 
+def test_append_cylinder_counts():
+    b = MeshBuffer()
+    b.append_cylinder((0.0, 0.0), 5.0, (0.0, 10.0), 8)
+    assert len(b.points) == 16                         # 上下两环各 8 点
+    assert b.face_count == 10                          # 8 侧面 + 2 端盖
+    assert sorted(b.face_counts) == [4] * 8 + [8, 8]
+    assert len(b.face_connects) == 8 * 4 + 2 * 8
+    assert len(b.uv_ids) == len(b.face_connects)
+
+
+def test_append_cylinder_normals_point_outward():
+    from stair_generator.mesh_buffer import _face_normal
+    b = MeshBuffer()
+    b.append_cylinder((0.0, 0.0), 5.0, (0.0, 10.0), 8)
+    center = _centroid(b.points)
+    at = 0
+    for count in b.face_counts:
+        face = [b.points[j] for j in b.face_connects[at:at + count]]
+        normal = _face_normal(face)
+        fc = _centroid(face)
+        # 圆柱是凸体：端盖和侧面的法线都必须背离整体质心
+        assert sum(normal[k] * (fc[k] - center[k]) for k in range(3)) > 0, face
+        at += count
+
+
+def _vertical_edges(buf, smoothing):
+    """筛出竖直棱（两端点 xz 相同、y 不同），即圆柱相邻侧面的接缝"""
+    keys = []
+    for key in smoothing:
+        if len(key) != 2:
+            continue
+        p, q = (buf.points[i] for i in key)
+        if abs(p[0] - q[0]) < 1e-9 and abs(p[2] - q[2]) < 1e-9 and abs(p[1] - q[1]) > 1e-9:
+            keys.append(key)
+    return keys
+
+
+def test_cylinder_side_edges_are_soft_at_default_threshold():
+    b = MeshBuffer()
+    b.append_cylinder((0.0, 0.0), 5.0, (0.0, 10.0), 24)
+    soft = b.edge_smoothing(30.0)
+    verticals = _vertical_edges(b, soft)
+    assert verticals
+    assert any(v is True for v in soft.values())       # 24 段 -> 折角 15 度 < 30 度，柱面自动软边
+    assert any(soft[key] is True for key in verticals)
+    hard = b.edge_smoothing(10.0)
+    assert all(hard[key] is False for key in verticals)  # 阈值降到 10 度，15 度折角不再合格
+
+
 def test_edge_smoothing_threshold_zero_hardens_everything():
     b = MeshBuffer()
     pts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 1.0),

@@ -83,6 +83,31 @@ class MeshBuffer:
             self._append_polygon([base + i, base + n + i, base + n + j, base + j],
                                  [lo[i], hi[i], hi[j], lo[j]])
 
+    def append_cylinder(self, center_xz, radius, y_range, segments):
+        """竖直圆柱（螺旋梯中心柱）：segments 个侧面四边形 + 上下两个 n 边形端盖"""
+        cx, cz = center_xz
+        y0, y1 = y_range
+        base = len(self.points)
+        # 环上第 k 点角度 2*pi*k/segments：k 增大由 +Z 转向 +X，与 Spiral.point 同向
+        ring = []
+        for k in range(segments):
+            angle = 2.0 * math.pi * k / segments
+            ring.append((cx + radius * math.sin(angle),
+                         cz + radius * math.cos(angle)))
+        lo = [(x, y0, z) for (x, z) in ring]
+        hi = [(x, y1, z) for (x, z) in ring]
+        self.points.extend(lo)
+        self.points.extend(hi)
+        # 顶盖用原序（法线 +y），底盖用逆序（法线 -y）
+        self._append_polygon([base + segments + k for k in range(segments)], hi)
+        self._append_polygon([base + k for k in reversed(range(segments))],
+                             list(reversed(lo)))
+        for k in range(segments):
+            j = (k + 1) % segments
+            self._append_polygon(
+                [base + k, base + j, base + segments + j, base + segments + k],
+                [lo[k], lo[j], hi[j], hi[k]])
+
     def edge_smoothing(self, threshold_deg):
         """返回 {frozenset({vi, vj}): 是否软边}"""
         cos_limit = math.cos(math.radians(threshold_deg))

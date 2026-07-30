@@ -1,7 +1,8 @@
 """布局求解：参数 -> 跑段/平台描述。纯 Python，零 Maya 依赖，可独立单测。"""
+import math
 from dataclasses import dataclass, field
 
-from .params import STRAIGHT, L_SHAPE, TURN_LEFT
+from .params import STRAIGHT, L_SHAPE, SPIRAL, TURN_LEFT
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,20 @@ class Landing:
     outer_edges: list = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class Spiral:
+    """螺旋梯：极坐标描述。theta_step 已含旋向符号（左转为正）"""
+    step_count: int
+    inner_radius: float
+    outer_radius: float
+    theta_step: float          # 每阶转角（弧度）
+    riser_height: float
+
+    def point(self, r, y, theta):
+        """极坐标 -> 世界。theta=0 指向 +Z（与直梯第一跑同向），theta 增大转向 +X"""
+        return (r * math.sin(theta), y, r * math.cos(theta))
+
+
 def edge_rect(edge, thickness):
     """外沿边 -> 平台局部矩形 (x0, x1, s0, s1)，沿 inward 方向收 thickness"""
     (ax, as0), (bx, bs0) = edge.a, edge.b
@@ -70,10 +85,16 @@ def edge_rect(edge, thickness):
 
 
 def solve(p):
-    """StairParams -> [Flight] 或 [Flight, Landing, Flight]"""
+    """StairParams -> [Flight]、[Spiral] 或 [Flight, Landing, Flight]"""
     h, w, d = p.riser_height, p.stair_width, p.step_depth
     if p.stair_type == STRAIGHT:
         return [Flight(Frame((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)), p.step_count, 0)]
+
+    if p.stair_type == SPIRAL:
+        # 总转角均分到每一阶；左转为 +，右转为 -
+        sgn = 1.0 if p.turn_direction == TURN_LEFT else -1.0
+        return [Spiral(p.step_count, p.center_radius, p.center_radius + w,
+                       sgn * math.radians(p.sweep_angle) / p.step_count, h)]
 
     li = p.landing_index
     sgn = 1.0 if p.turn_direction == TURN_LEFT else -1.0

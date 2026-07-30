@@ -1,6 +1,6 @@
 from stair_generator.layout import solve
 from stair_generator.mesh_buffer import MeshBuffer
-from stair_generator.params import StairParams, L_SHAPE, clamp_params
+from stair_generator.params import StairParams, L_SHAPE, SPIRAL, clamp_params
 from stair_generator.parts import risers
 
 
@@ -17,3 +17,10 @@ def test_l_risers():
     buf = MeshBuffer()
     risers.build(solve(p), p, buf)
     assert buf.face_count == 12 * 6                    # 两跑各 6 块（平台无踢面，但平台步有）
+
+
+def test_spiral_risers_count():
+    p = StairParams(stair_type=SPIRAL)
+    buf = MeshBuffer()
+    risers.build(solve(p), p, buf)
+    assert buf.face_count == 12 * 6                    # 每阶一块薄扇形踢面

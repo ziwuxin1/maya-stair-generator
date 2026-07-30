@@ -1,7 +1,7 @@
 """参数定义：StairParams 数据类（唯一默认值来源）+ PARAMS 元数据表（节点属性与 UI 共用）+ 参数钳制"""
 from dataclasses import dataclass, replace
 
-STRAIGHT, L_SHAPE, U_SHAPE = 0, 1, 2
+STRAIGHT, L_SHAPE, U_SHAPE, SPIRAL = 0, 1, 2, 3
 CLOSED, SAWTOOTH = 0, 1
 RAIL_NONE, RAIL_LEFT, RAIL_RIGHT, RAIL_BOTH = 0, 1, 2, 3
 TURN_LEFT, TURN_RIGHT = 0, 1
@@ -29,6 +29,8 @@ class StairParams:
     smooth_angle: float = 30.0
     step_mode: int = BY_COUNT
     target_riser: float = 17.5
+    center_radius: float = 20.0
+    sweep_angle: float = 360.0
 
     @property
     def riser_height(self):
@@ -37,7 +39,7 @@ class StairParams:
 
 # 节点属性与 UI 控件共用的元数据。attr=Maya 属性名，field=StairParams 字段名。
 PARAMS = (
-    dict(attr="stairType", field="stair_type", label="梯型", kind="enum", options=("Straight", "L", "U")),
+    dict(attr="stairType", field="stair_type", label="梯型", kind="enum", options=("Straight", "L", "U", "Spiral")),
     dict(attr="stepCount", field="step_count", label="台阶数", kind="int", min=2, max=100),
     dict(attr="totalHeight", field="total_height", label="层高", kind="float", min=10.0, max=10000.0),
     dict(attr="stairWidth", field="stair_width", label="梯宽", kind="float", min=10.0, max=2000.0),
@@ -56,11 +58,14 @@ PARAMS = (
     dict(attr="smoothAngle", field="smooth_angle", label="软硬边阈值", kind="float", min=0.0, max=180.0),
     dict(attr="stepMode",    field="step_mode",   label="台阶数来源", kind="enum", options=("ByCount", "ByRiser")),
     dict(attr="targetRiser", field="target_riser", label="目标踏步高", kind="float", min=5.0, max=30.0),
+    dict(attr="centerRadius", field="center_radius", label="中心半径", kind="float", min=0.0, max=500.0),
+    dict(attr="sweepAngle", field="sweep_angle", label="总转角", kind="float", min=15.0, max=1440.0),
 )
 
 _FLOAT_MIN = dict(total_height=10.0, stair_width=10.0, step_depth=5.0, tread_thickness=0.5,
                   stringer_width=1.0, rail_height=20.0, post_spacing=10.0, post_width=1.0,
-                  rail_radius=0.5, flight_gap=0.0, smooth_angle=0.0, target_riser=5.0)
+                  rail_radius=0.5, flight_gap=0.0, smooth_angle=0.0, target_riser=5.0,
+                  center_radius=0.0, sweep_angle=15.0)
 
 
 def clamp_params(p):
