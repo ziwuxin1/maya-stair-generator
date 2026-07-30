@@ -1,0 +1,14 @@
+// 楼梯生成器：把本文件拖进 Maya 视口即完成安装
+global proc stairGenInstall() {
+    // whatIs 返回 "Mel procedure found in: <本文件路径>"，前缀恰好 24 字符
+    string $whatIs = `whatIs stairGenInstall`;
+    string $path = `substring $whatIs 25 (size($whatIs))`;
+    string $dir = dirname($path);
+    string $py = "import sys\n" +
+                 "_p = r'" + $dir + "/scripts'\n" +
+                 "sys.path.insert(0, _p) if _p not in sys.path else None\n" +
+                 "from stair_generator import installer\n" +
+                 "installer.install(r'" + $dir + "')";
+    python($py);
+}
+stairGenInstall();
