@@ -166,9 +166,16 @@ def glow(hex_color, alpha_hex="55"):
     return hex_color + alpha_hex
 
 
-# 供 QSS 模板 .format() 用的几何令牌；数字只在上面的常量里写一次
+# 页签选中态那条下划线的粗细。它不是新的设计尺寸，只是把 QSS 里已经写死的
+# border-bottom: 2px 提出来，好让下面反推页签内容盒的高度。
+TAB_UNDERLINE_H = 2
+
+# 供 QSS 模板 .format() 用的几何令牌；数字只在上面的常量里写一次。
+# tab_content_h 是推导量：QSS 的 min/max-height 只约束内容盒，border-bottom 会额外加高，
+# 所以内容盒必须让出下划线那 2px，页签控件的总高才等于 tabBar 固定的 TAB_H。
 _GEOMETRY = dict(
     panel_width=PANEL_WIDTH, row_h=ROW_H, action_h=ACTION_H, tab_h=TAB_H,
+    tab_underline_h=TAB_UNDERLINE_H, tab_content_h=TAB_H - TAB_UNDERLINE_H,
     footer_btn_h=FOOTER_BTN_H, title_h=TITLE_H, shape_cell_h=SHAPE_CELL_H,
     label_w=LABEL_W, field_w=FIELD_W, combo_w=COMBO_W, reset_w=RESET_W,
     stepper_w=STEPPER_W, slider_hit_h=SLIDER_HIT_H, mark_size=MARK_SIZE,
@@ -327,13 +334,16 @@ QWidget#tabBar {{
     background: {raised_bar};
     border-bottom: 1px solid {border_tabbar};
 }}
-/* 页签用 QRadioButton：::indicator 天生就是那个圆点，选中互斥也自带 */
+/* 页签用 QRadioButton：::indicator 天生就是那个圆点，选中互斥也自带。
+   高度取 tab_content_h（= TAB_H - TAB_UNDERLINE_H）而不是 tab_h：QSS 的 min/max-height
+   只约束内容盒，内容盒 30 + 下划线 2 才凑成 tabBar 固定的 32px。若直接取 tab_h，控件会长到
+   34px，多出的两行——恰好就是选中态那条主题色下划线——会被固定高的父级 tabBar 裁掉。 */
 QRadioButton#tabButton {{
-    min-height: {tab_h}px; max-height: {tab_h}px;
+    min-height: {tab_content_h}px; max-height: {tab_content_h}px;
     padding: 0 14px;
     spacing: 6px;
     border: none;
-    border-bottom: 2px solid rgba(0, 0, 0, 0);
+    border-bottom: {tab_underline_h}px solid rgba(0, 0, 0, 0);
     background: transparent;
     color: {tab_inactive};
     font-size: 11px;
@@ -344,7 +354,7 @@ QRadioButton#tabButton:hover {{
 }}
 QRadioButton#tabButton:checked {{
     color: {tab_active};
-    border-bottom: 2px solid {accent};
+    border-bottom: {tab_underline_h}px solid {accent};
 }}
 QRadioButton#tabButton::indicator {{
     width: 5px; height: 5px;
@@ -353,7 +363,15 @@ QRadioButton#tabButton::indicator {{
     background: {tab_dot_off};
     image: none;
 }}
-QRadioButton#tabButton:checked::indicator {{
+/* 选中态的圆点。伪元素 ::indicator 必须写在伪类 :checked 之前，顺序反了会出大事：
+   Qt 的 QCss 只把「最后一个基本选择器里的第一个伪」当作子控件（Selector::pseudoElement()
+   只看 pseudos.at(0)）。写成 :checked::indicator 时 pseudos.at(0) 是已知伪类 checked，
+   indicator 就退化成一个「未知伪类」，整条选择器的状态掩码变成 0，匹配测试
+   ((cssClass & state) == cssClass) 恒真——于是这里的 background 被刷到 QRadioButton
+   控件本身、且选中与未选中一视同仁，页签整块变成实心青色药丸（并因为多一个伪类的
+   特异性压过上面的 background: transparent）。本模板里所有 ::子控件:状态 的写法都必须
+   是这个顺序（参见 QSlider::handle:horizontal:hover、QSpinBox::up-arrow:disabled 等）。 */
+QRadioButton#tabButton::indicator:checked {{
     background: {accent};
 }}
 
