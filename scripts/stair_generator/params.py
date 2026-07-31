@@ -65,6 +65,23 @@ PARAMS = (
     dict(attr="floorCount", field="floor_count", label="层数", kind="int", min=1, max=20),
 )
 
+# 面板三个页签：(标题, 主题色, ((分组标题, (属性名, ...)), ...))
+# 梯型不在页签里 —— 它由顶部的梯型选择器承担
+PANEL_TABS = (
+    ("主体", "#4FD3EA", (
+        ("尺寸", ("floorCount", "totalHeight", "stairWidth", "stepDepth")),
+        ("踏步", ("stepMode", "stepCount", "targetRiser", "treadThickness", "smoothAngle")),
+    )),
+    ("结构", "#8FC06A", (
+        ("侧梁", ("stringerStyle", "stringerWidth")),
+        ("栏杆", ("railSide", "railHeight", "railRadius", "postSpacing", "postWidth")),
+    )),
+    ("形态", "#A48CE0", (
+        ("转折", ("landingIndex", "turnDirection", "flightGap")),
+        ("螺旋", ("centerRadius", "sweepAngle")),
+    )),
+)
+
 _FLOAT_MIN = dict(total_height=10.0, stair_width=10.0, step_depth=5.0, tread_thickness=0.5,
                   stringer_width=1.0, rail_height=20.0, post_spacing=10.0, post_width=1.0,
                   rail_radius=0.5, flight_gap=0.0, smooth_angle=0.0, target_riser=5.0,

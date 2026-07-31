@@ -1,23 +1,32 @@
-"""PySide6 参数面板：Channel Box 的另一张脸"""
+"""PySide6 参数面板：标题栏 + 操作行 + 梯型选择器 + 三页签参数区 + 底部操作栏
+
+面板只负责「控件 <-> 节点属性」的搬运：控件本身在 rows / shape_selector，
+配色与尺寸全在 theme，参数表在 params，这里不复制任何一份。
+"""
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import wrapInstance
 import maya.OpenMayaUI as omui
 import maya.cmds as cmds
 
 from .. import bake
-from ..params import BY_RISER, PARAMS, StairParams, clamp_params, from_slider, to_slider
+from ..params import (BY_RISER, L_SHAPE, PANEL_TABS, PARAMS, SPIRAL, U_SHAPE,
+                      StairParams, clamp_params)
+from . import theme
+from .rows import ComboRow, SliderRow
+from .shape_selector import ShapeSelector
 
 _panel = None
 
-GROUPS_UI = (
-    ("整体", ("stairType", "floorCount", "stepMode", "stepCount", "targetRiser", "totalHeight", "stairWidth", "stepDepth", "treadThickness", "smoothAngle")),
-    ("侧梁", ("stringerStyle", "stringerWidth")),
-    ("栏杆", ("railSide", "railHeight", "postSpacing", "postWidth", "railRadius")),
-    ("转折", ("landingIndex", "turnDirection", "flightGap")),
-    ("螺旋", ("centerRadius", "sweepAngle")),
-)
-
 _SPECS = {s["attr"]: s for s in PARAMS}
+
+SHAPE_ATTR = "stairType"        # 梯型由顶部选择器承担，不进页签
+VERSION = "V1.2"
+
+# 分组只对部分梯型有意义：无关时整组置灰而不是隐藏，面板高度保持稳定
+GROUP_SHAPES = {
+    "转折": (L_SHAPE, U_SHAPE),
+    "螺旋": (SPIRAL,),
+}
 
 
 def maya_main_window():
@@ -33,93 +42,191 @@ def show():
     _panel.refresh_targets()
 
 
+def _named(widget, name):
+    """挂上 objectName —— theme 里的 QSS 全靠它定位控件"""
+    widget.setObjectName(name)
+    return widget
+
+
 class StairPanel(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("楼梯生成器")
+        self.setObjectName("stairPanel")
+        self.setFixedWidth(theme.PANEL_WIDTH)
         self._jobs = []
-        self._widgets = {}       # attr -> 取值控件（SpinBox / ComboBox）
-        self._sliders = {}       # attr -> QSlider（enum 参数没有）
+        self._rows = {}          # attr -> SliderRow / ComboRow
+        self._groups = {}        # 分组标题 -> 分组容器（按梯型整体置灰用）
+        self._tabs = []          # [(按钮, 圆点, 文字), ...]
         self._updating = False
         self._build_ui()
+        self._on_tab(0)
 
     # ---------- UI 搭建 ----------
     def _build_ui(self):
         lay = QtWidgets.QVBoxLayout(self)
-        top = QtWidgets.QHBoxLayout()
-        lay.addLayout(top)
-        self.btn_create = QtWidgets.QPushButton("创建楼梯")
-        self.combo_target = QtWidgets.QComboBox()
-        top.addWidget(self.btn_create)
-        top.addWidget(self.combo_target, 1)
-        specs = {s["attr"]: s for s in PARAMS}
-        for title, attrs in GROUPS_UI:
-            box = QtWidgets.QGroupBox(title)
-            form = QtWidgets.QFormLayout(box)
-            for attr in attrs:
-                row, w = self._make_widget(specs[attr])
-                self._widgets[attr] = w
-                form.addRow(specs[attr]["label"], row)
-            lay.addWidget(box)
-        self.btn_bake = QtWidgets.QPushButton("烘焙定型")
-        lay.addWidget(self.btn_bake)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(self._build_title())
+        lay.addWidget(self._build_action())
+        lay.addWidget(self._build_shape())
+        lay.addWidget(self._build_tab_bar())
+        lay.addWidget(self._build_body())
+        lay.addStretch(1)
+        lay.addWidget(self._build_footer())
+
+    def _build_title(self):
+        bar = _named(QtWidgets.QFrame(), "titleBar")
+        bar.setFixedHeight(theme.TITLE_H)
+        h = QtWidgets.QHBoxLayout(bar)
+        h.setContentsMargins(12, 0, 12, 0)
+        h.setSpacing(10)
+        mark = _named(QtWidgets.QLabel("S"), "titleMark")
+        mark.setFixedSize(18, 18)
+        mark.setAlignment(QtCore.Qt.AlignCenter)
+        h.addWidget(mark)
+        h.addWidget(_named(QtWidgets.QLabel("楼梯生成器"), "titleText"))
+        h.addWidget(_named(QtWidgets.QLabel(VERSION), "titleVersion"))
+        h.addStretch(1)
+        btn_close = _named(QtWidgets.QToolButton(), "titleClose")
+        btn_close.setText("✕")
+        btn_close.setFixedSize(22, 22)
+        btn_close.clicked.connect(self.close)
+        h.addWidget(btn_close)
+        # 标题栏底部的主题色发丝线：单独一条 1px QFrame，QSS 给它渐隐横向渐变
+        wrap = QtWidgets.QWidget()
+        v = QtWidgets.QVBoxLayout(wrap)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        v.addWidget(bar)
+        hairline = _named(QtWidgets.QFrame(), "titleHairline")
+        hairline.setFixedHeight(1)
+        v.addWidget(hairline)
+        return wrap
+
+    def _build_action(self):
+        bar = _named(QtWidgets.QFrame(), "actionRow")
+        h = QtWidgets.QHBoxLayout(bar)
+        h.setContentsMargins(12, 12, 12, 12)
+        h.setSpacing(8)
+        self.btn_create = _named(QtWidgets.QPushButton("创建楼梯"), "btnCreate")
+        self.btn_create.setFixedHeight(theme.ACTION_H)
+        # 按钮不许被下拉框挤扁，否则中文会被截断
+        self.btn_create.setSizePolicy(QtWidgets.QSizePolicy.Fixed,
+                                      QtWidgets.QSizePolicy.Fixed)
+        self.combo_target = _named(QtWidgets.QComboBox(), "comboTarget")
+        self.combo_target.setFixedHeight(theme.ACTION_H)
+        h.addWidget(self.btn_create)
+        h.addWidget(self.combo_target, 1)
         self.btn_create.clicked.connect(self._on_create)
-        self.btn_bake.clicked.connect(self._on_bake)
         self.combo_target.currentTextChanged.connect(self._on_target_changed)
+        return bar
 
-    def _make_widget(self, spec):
-        """返回 (整行控件, 取值控件)。数值参数是「滑杆 + 数值框」，enum 仍是下拉。"""
-        attr = spec["attr"]
-        if spec["kind"] == "enum":
-            w = QtWidgets.QComboBox()
-            w.addItems(list(spec["options"]))
-            w.currentIndexChanged.connect(lambda v, a=attr: self._to_node(a, v))
-            return w, w
+    def _build_shape(self):
+        bar = _named(QtWidgets.QFrame(), "shapeBar")
+        v = QtWidgets.QVBoxLayout(bar)
+        v.setContentsMargins(12, 12, 12, 12)
+        v.setSpacing(7)
+        v.addWidget(_named(QtWidgets.QLabel("梯型"), "sectionCaption"))
+        self.shape = ShapeSelector(bar)
+        self.shape.shapeChanged.connect(self._on_shape_changed)
+        v.addWidget(self.shape)
+        return bar
 
-        if spec["kind"] == "int":
-            box = QtWidgets.QSpinBox()
-        else:
-            box = QtWidgets.QDoubleSpinBox()
-            box.setDecimals(1)
-        box.setRange(spec["min"], spec["max"])
-        box.valueChanged.connect(lambda v, a=attr, s=spec: self._on_box(a, s, v))
+    def _build_tab_bar(self):
+        bar = _named(QtWidgets.QFrame(), "tabBar")
+        bar.setFixedHeight(theme.TAB_H)
+        h = QtWidgets.QHBoxLayout(bar)
+        h.setContentsMargins(12, 0, 12, 0)
+        h.setSpacing(2)
+        group = QtWidgets.QButtonGroup(self)
+        group.setExclusive(True)
+        for i, (title, _accent, _groups) in enumerate(PANEL_TABS):
+            # 用 QRadioButton 而非 QPushButton：::indicator 直接就是设计稿要的 5px 主题色圆点，
+            # :checked 又能出 2px 下划线，全在 QSS 里搞定，不用挂动态属性再 unpolish
+            btn = _named(QtWidgets.QRadioButton(title), "tabButton")
+            btn.setFixedHeight(theme.TAB_H)
+            group.addButton(btn, i)
+            h.addWidget(btn)
+            self._tabs.append(btn)
+        h.addStretch(1)
+        group.idClicked.connect(self._on_tab)
+        return bar
 
-        slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
-        slider.setRange(to_slider(spec, spec["min"]), to_slider(spec, spec["max"]))
-        slider.valueChanged.connect(lambda t, s=spec: self._on_slider(s, t))
-        # 一次拖动 = 一步撤销：按下开 chunk、松开关闭，否则拖一下会刷爆 undo 队列
-        slider.sliderPressed.connect(
-            lambda: cmds.undoInfo(openChunk=True, chunkName="stairSlider"))
-        slider.sliderReleased.connect(lambda: cmds.undoInfo(closeChunk=True))
-        self._sliders[attr] = slider
+    def _build_body(self):
+        self.body = _named(QtWidgets.QStackedWidget(), "tabBody")
+        for _title, _accent, groups in PANEL_TABS:
+            page = _named(QtWidgets.QWidget(), "tabPage")
+            v = QtWidgets.QVBoxLayout(page)
+            v.setContentsMargins(14, 14, 14, 4)
+            v.setSpacing(14)
+            for gtitle, attrs in groups:
+                box = self._build_group(gtitle, attrs)
+                self._groups[gtitle] = box
+                v.addWidget(box)
+            self.body.addWidget(page)
+        return self.body
 
-        row = QtWidgets.QWidget()
-        h = QtWidgets.QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.addWidget(slider, 1)
-        h.addWidget(box)
-        return row, box
+    def _build_group(self, title, attrs):
+        """一个分组 = 标题（文字 + 渐隐横线）+ 若干控件行"""
+        box = _named(QtWidgets.QWidget(), "group")
+        v = QtWidgets.QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(9)
+        head = QtWidgets.QWidget()
+        hh = QtWidgets.QHBoxLayout(head)
+        hh.setContentsMargins(0, 0, 0, 0)
+        hh.setSpacing(8)
+        hh.addWidget(_named(QtWidgets.QLabel(title), "groupCaption"))
+        rule = _named(QtWidgets.QFrame(), "groupRule")
+        rule.setFixedHeight(1)
+        rule.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        hh.addWidget(rule, 1)
+        v.addWidget(head)
+        rows = QtWidgets.QWidget()
+        rv = QtWidgets.QVBoxLayout(rows)
+        rv.setContentsMargins(0, 0, 0, 0)
+        rv.setSpacing(7)
+        for attr in attrs:
+            spec = _SPECS[attr]
+            row = ComboRow(spec, rows) if spec["kind"] == "enum" else SliderRow(spec, rows)
+            row.valueChanged.connect(lambda v_, a=attr: self._to_node(a, v_))
+            self._rows[attr] = row
+            rv.addWidget(row)
+        v.addWidget(rows)
+        return box
 
-    def _on_slider(self, spec, tick):
-        """滑杆 -> 数值框；再由数值框写回节点，保证通往节点只有一条路径"""
-        if self._updating:
-            return
-        self._widgets[spec["attr"]].setValue(from_slider(spec, tick))
+    def _build_footer(self):
+        bar = _named(QtWidgets.QFrame(), "footer")
+        h = QtWidgets.QHBoxLayout(bar)
+        h.setContentsMargins(14, 14, 14, 14)
+        h.setSpacing(8)
+        self.btn_bake = _named(QtWidgets.QPushButton("烘焙定型"), "btnBake")
+        self.btn_bake.setFixedHeight(theme.FOOTER_BTN_H)
+        # 琥珀色圆点单独做成 QLabel，QSS 没法给按钮文字前缀一个可着色的点
+        bl = QtWidgets.QHBoxLayout(self.btn_bake)
+        bl.setContentsMargins(14, 0, 14, 0)
+        dot = _named(QtWidgets.QLabel(), "bakeDot")
+        dot.setFixedSize(6, 6)
+        bl.addWidget(dot)
+        bl.addStretch(1)
+        self.btn_reset = _named(QtWidgets.QToolButton(), "btnReset")
+        self.btn_reset.setText("↺")
+        self.btn_reset.setFixedSize(38, theme.FOOTER_BTN_H)
+        self.btn_reset.setToolTip("恢复全部参数默认值")
+        h.addWidget(self.btn_bake, 1)
+        h.addWidget(self.btn_reset)
+        self.btn_bake.clicked.connect(self._on_bake)
+        self.btn_reset.clicked.connect(self._on_reset)
+        return bar
 
-    def _on_box(self, attr, spec, value):
-        self._sync_slider(attr, spec, value)
-        self._to_node(attr, value)
-
-    def _sync_slider(self, attr, spec, value):
-        """数值框 -> 滑杆；期间置 _updating，防止绕回 _on_slider 形成回环"""
-        slider = self._sliders.get(attr)
-        if slider is None:
-            return
-        prev, self._updating = self._updating, True
-        try:
-            slider.setValue(to_slider(spec, value))
-        finally:
-            self._updating = prev
+    # ---------- 页签 ----------
+    def _on_tab(self, index):
+        """切页 = 换主题色：滑杆填充、手柄辉光、焦点边框整体跟着变"""
+        self.body.setCurrentIndex(index)
+        for i, btn in enumerate(self._tabs):
+            btn.setChecked(i == index)
+        self.setStyleSheet(theme.stylesheet(PANEL_TABS[index][1]))
 
     # ---------- 数据流 ----------
     def target(self):
@@ -129,7 +236,11 @@ class StairPanel(QtWidgets.QDialog):
         node = self.target()
         if self._updating or not node or not cmds.objExists(node):
             return
+        if _SPECS[attr]["kind"] != "float":
+            value = int(round(value))     # 滑杆行统一发 float，int 属性得取整
         cmds.setAttr(node + "." + attr, value)
+        if attr in ("stepMode", "stepCount", "targetRiser", "totalHeight"):
+            self._apply_step_mode()       # 推导值即时回填，不必等 scriptJob
 
     def _from_node(self):
         node = self.target()
@@ -137,16 +248,12 @@ class StairPanel(QtWidgets.QDialog):
             return
         self._updating = True
         try:
-            for attr, w in self._widgets.items():
-                v = cmds.getAttr(node + "." + attr)
-                if isinstance(w, QtWidgets.QComboBox):
-                    w.setCurrentIndex(int(v))
-                else:
-                    w.setValue(v)
-                    slider = self._sliders.get(attr)
-                    if slider is not None:
-                        slider.setValue(to_slider(_SPECS[attr], v))
-            self._apply_step_mode()      # 仍在 _updating 内，置灰与回填不会写回节点
+            for attr, row in self._rows.items():
+                row.setValue(cmds.getAttr(node + "." + attr))
+            shape = int(cmds.getAttr(node + "." + SHAPE_ATTR))
+            self.shape.setShape(shape)
+            self._apply_shape_groups(shape)
+            self._apply_step_mode()   # 仍在 _updating 内，置灰与回填不会写回节点
         finally:
             self._updating = False
 
@@ -155,12 +262,6 @@ class StairPanel(QtWidgets.QDialog):
         node = self.target()
         return StairParams(**{s["field"]: cmds.getAttr(node + "." + s["attr"])
                               for s in PARAMS})
-
-    def _set_row_enabled(self, attr, on):
-        self._widgets[attr].setEnabled(on)
-        slider = self._sliders.get(attr)
-        if slider is not None:
-            slider.setEnabled(on)
 
     def _apply_step_mode(self):
         """台阶数与目标踏步高互斥：谁在驱动就启用谁，另一个置灰。
@@ -173,13 +274,26 @@ class StairPanel(QtWidgets.QDialog):
             return
         p = clamp_params(self._current_params())
         by_riser = p.step_mode == BY_RISER
-        self._set_row_enabled("targetRiser", by_riser)
-        self._set_row_enabled("stepCount", not by_riser)
+        self._rows["targetRiser"].setRowEnabled(by_riser)
+        self._rows["stepCount"].setRowEnabled(not by_riser)
         if by_riser:
-            self._widgets["stepCount"].setValue(p.step_count)
-            slider = self._sliders.get("stepCount")
-            if slider is not None:
-                slider.setValue(to_slider(_SPECS["stepCount"], p.step_count))
+            # 回填期间上锁，防止控件把推导值当成用户输入写回节点
+            prev, self._updating = self._updating, True
+            try:
+                self._rows["stepCount"].setValue(p.step_count)
+            finally:
+                self._updating = prev
+
+    def _apply_shape_groups(self, shape):
+        """按梯型置灰无关分组（转折只对 L/U、螺旋只对 Spiral 有意义）"""
+        for title, box in self._groups.items():
+            shapes = GROUP_SHAPES.get(title)
+            box.setEnabled(shapes is None or shape in shapes)
+
+    def _on_shape_changed(self, index):
+        self._to_node(SHAPE_ATTR, index)
+        self._apply_shape_groups(index)
+        self._apply_step_mode()       # 非直行梯型的最小阶数不同，推导值可能变
 
     # ---------- 目标管理 ----------
     def refresh_targets(self):
@@ -197,16 +311,18 @@ class StairPanel(QtWidgets.QDialog):
         self._kill_jobs()
         node = self.target()
         ok = bool(node and cmds.objExists(node))
-        for w in self._widgets.values():
-            w.setEnabled(ok)
-        for slider in self._sliders.values():
-            slider.setEnabled(ok)
+        for row in self._rows.values():
+            row.setRowEnabled(ok)
+        self.shape.setEnabled(ok)
         self.btn_bake.setEnabled(ok)
-        if ok:
-            self._from_node()
-            for attr in self._widgets:
-                self._jobs.append(cmds.scriptJob(
-                    attributeChange=[node + "." + attr, self._from_node]))
+        self.btn_reset.setEnabled(ok)
+        if not ok:
+            return
+        self._from_node()
+        # 每个属性挂一个 scriptJob：外部改属性（通道盒 / 撤销）面板也跟着刷新
+        for attr in _SPECS:
+            self._jobs.append(cmds.scriptJob(
+                attributeChange=[node + "." + attr, self._from_node]))
 
     def _kill_jobs(self):
         for j in self._jobs:
@@ -235,6 +351,14 @@ class StairPanel(QtWidgets.QDialog):
             cmds.warning("目标不是活的程序化楼梯，无法烘焙")
             self.refresh_targets()
             return
+        # 烘焙会删掉活楼梯、参数从此不可调，动手前先确认
+        ans = QtWidgets.QMessageBox.question(
+            self, "烘焙定型",
+            "烘焙后「%s」将变成静态模型，参数不可再调整。\n确定继续吗？" % tf,
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No)
+        if ans != QtWidgets.QMessageBox.Yes:
+            return
         try:
             bake.bake(tf)
         except Exception as e:
@@ -242,6 +366,22 @@ class StairPanel(QtWidgets.QDialog):
             cmds.warning("烘焙失败：%s" % e)
             return
         self.refresh_targets()
+
+    def _on_reset(self):
+        """全部参数恢复 StairParams 的默认值，整体一步撤销"""
+        node = self.target()
+        if not node or not cmds.objExists(node):
+            cmds.warning("目标节点不存在，已刷新列表")
+            self.refresh_targets()
+            return
+        d = StairParams()
+        cmds.undoInfo(openChunk=True, chunkName="stairReset")
+        try:
+            for s in PARAMS:
+                cmds.setAttr(node + "." + s["attr"], getattr(d, s["field"]))
+        finally:
+            cmds.undoInfo(closeChunk=True)
+        self._from_node()
 
     def closeEvent(self, event):
         self._kill_jobs()
