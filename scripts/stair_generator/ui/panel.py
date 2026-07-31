@@ -1,14 +1,17 @@
 """PySide6 参数面板：标题栏 + 操作行 + 梯型选择器 + 三页签参数区 + 底部操作栏
 
 面板只负责「控件 <-> 节点属性」的搬运：控件本身在 rows / shape_selector，
-配色与尺寸全在 theme，参数表在 params，这里不复制任何一份。
+配色与尺寸全在 theme，参数表在 params，文案表在 i18n，这里不复制任何一份。
+
+中英切换只作用于面板这一层：控件全部按中文搭好，再由 retranslate() 整体换文案，
+所以切语言既不重建面板也不碰节点。
 """
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import wrapInstance
 import maya.OpenMayaUI as omui
 import maya.cmds as cmds
 
-from .. import bake
+from .. import bake, i18n
 from ..params import (BY_RISER, L_SHAPE, PANEL_TABS, PARAMS, SPIRAL, U_SHAPE,
                       StairParams, clamp_params)
 from . import theme
@@ -30,9 +33,44 @@ GROUP_SHAPES = {
     "螺旋": (SPIRAL,),
 }
 
+# 语言选项存进 Maya 的 optionVar，重启 Maya 后仍然生效。
+# i18n 刻意不 import maya，所以读写这两下留在面板层。
+LANG_OPTION_VAR = "stairGenLang"
+
+# 注意：params.clamp_notes() 那几条钳制说明不在翻译范围内。它们由 node.py 经
+# MGlobal.displayWarning 抛出，属于 DG 层诊断而不是面板文案；要翻就得把语言一路
+# 穿到节点里去，得不偿失。故意保持中文。
+
 
 def maya_main_window():
     return wrapInstance(int(omui.MQtUtil.mainWindow()), QtWidgets.QWidget)
+
+
+def read_lang():
+    """从 optionVar 读语言；没存过或存了非法值都退回默认语言"""
+    if cmds.optionVar(exists=LANG_OPTION_VAR):
+        lang = cmds.optionVar(q=LANG_OPTION_VAR)
+        if lang in i18n.LANGS:
+            return lang
+    return i18n.DEFAULT_LANG
+
+
+def write_lang(lang):
+    """把语言落盘到 optionVar，供下次开 Maya 时读回"""
+    cmds.optionVar(sv=(LANG_OPTION_VAR, lang))
+
+
+def _retranslate_child(widget, lang):
+    """驱动子控件换语言。
+
+    契约里 setLang / retranslate 两种命名都允许，取到哪个用哪个；两个都没有说明
+    子控件根本没接上换语言，直接抛出比默默留着一堆中文标签好查。
+    """
+    fn = getattr(widget, "setLang", None) or getattr(widget, "retranslate", None)
+    if fn is None:
+        raise AttributeError("%s 缺少 setLang/retranslate，无法切换语言"
+                             % type(widget).__name__)
+    fn(lang)
 
 
 def show():
@@ -59,9 +97,14 @@ class StairPanel(QtWidgets.QDialog):
         self._jobs = []
         self._rows = {}          # attr -> SliderRow / ComboRow
         self._groups = {}        # 分组标题 -> 分组容器（按梯型整体置灰用）
+        self._group_captions = {}   # 分组标题 -> 标题 QLabel（换语言时重写文字）
         self._tabs = []          # [(按钮, 圆点, 文字), ...]
         self._updating = False
+        self._lang = read_lang()
         self._build_ui()
+        # 控件一律按中文原文搭好，再整体换一次语言：启动路径与切换路径共用同一段代码，
+        # 不会出现「切过去有、开面板没有」的漏译死角
+        self.retranslate()
         self._on_tab(0)
 
     # ---------- UI 搭建 ----------
@@ -87,12 +130,21 @@ class StairPanel(QtWidgets.QDialog):
         mark.setFixedSize(18, 18)
         mark.setAlignment(QtCore.Qt.AlignCenter)
         h.addWidget(mark)
-        h.addWidget(_named(QtWidgets.QLabel("楼梯生成器"), "titleText"))
+        self.lbl_title = _named(QtWidgets.QLabel("楼梯生成器"), "titleText")
+        h.addWidget(self.lbl_title)
         h.addWidget(_named(QtWidgets.QLabel(VERSION), "titleVersion"))
         h.addStretch(1)
+        # 语言切换紧贴关闭按钮左侧。按钮上显示的是「点下去会切到哪一种语言」，
+        # 所以中文界面写 EN、英文界面写 中，文字由 retranslate 统一填。
+        self.btn_lang = _named(QtWidgets.QToolButton(), "langToggle")
+        self.btn_lang.setCheckable(True)
+        self.btn_lang.setFixedSize(theme.LANG_W, theme.CLOSE_SIZE)
+        self.btn_lang.setCursor(QtCore.Qt.PointingHandCursor)
+        self.btn_lang.clicked.connect(self._on_lang_toggle)
+        h.addWidget(self.btn_lang)
         btn_close = _named(QtWidgets.QToolButton(), "titleClose")
         btn_close.setText("✕")
-        btn_close.setFixedSize(22, 22)
+        btn_close.setFixedSize(theme.CLOSE_SIZE, theme.CLOSE_SIZE)
         btn_close.clicked.connect(self.close)
         h.addWidget(btn_close)
         # 标题栏底部的主题色发丝线：单独一条 1px QFrame，QSS 给它渐隐横向渐变
@@ -129,7 +181,8 @@ class StairPanel(QtWidgets.QDialog):
         v = QtWidgets.QVBoxLayout(bar)
         v.setContentsMargins(12, 12, 12, 12)
         v.setSpacing(7)
-        v.addWidget(_named(QtWidgets.QLabel("梯型"), "sectionCaption"))
+        self.lbl_shape = _named(QtWidgets.QLabel("梯型"), "sectionCaption")
+        v.addWidget(self.lbl_shape)
         self.shape = ShapeSelector(bar)
         self.shape.shapeChanged.connect(self._on_shape_changed)
         v.addWidget(self.shape)
@@ -179,7 +232,9 @@ class StairPanel(QtWidgets.QDialog):
         hh = QtWidgets.QHBoxLayout(head)
         hh.setContentsMargins(0, 0, 0, 0)
         hh.setSpacing(8)
-        hh.addWidget(_named(QtWidgets.QLabel(title), "groupCaption"))
+        caption = _named(QtWidgets.QLabel(title), "groupCaption")
+        self._group_captions[title] = caption     # 分组标题唯一，换语言时按标题回查
+        hh.addWidget(caption)
         rule = _named(QtWidgets.QFrame(), "groupRule")
         rule.setFixedHeight(1)
         rule.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
@@ -221,6 +276,49 @@ class StairPanel(QtWidgets.QDialog):
         self.btn_bake.clicked.connect(self._on_bake)
         self.btn_reset.clicked.connect(self._on_reset)
         return bar
+
+    # ---------- 语言 ----------
+    def _t(self, text):
+        """按当前语言取文案；查不到就退回中文原文，漏译不该让槽函数中断"""
+        return i18n.tr(text, self._lang)
+
+    def _on_lang_toggle(self):
+        """翻转语言 -> 落盘 optionVar -> 就地重刷文案"""
+        self._lang = "en" if self._lang == "zh" else "zh"
+        write_lang(self._lang)
+        self.retranslate()
+
+    def retranslate(self):
+        """按当前语言重刷全部可见文案。
+
+        三条硬性约束：
+          1. 不重建任何控件——布局、滚动位置、当前页签、下拉选中项全部原地保留；
+          2. 不写节点——重填下拉会触发 currentIndexChanged，整段用 _updating 上锁，
+             绕回来的 _to_node 会在第一行就返回；
+          3. 幂等——文案一律从 params / i18n 里的中文原文现取，绝不拿控件上的当前
+             文字回译；否则切到英文后再调一次，就成了拿英文当键去查表，全表落空。
+        """
+        lang = self._lang
+        prev, self._updating = self._updating, True
+        try:
+            self.setWindowTitle(self._t("楼梯生成器"))
+            self.lbl_title.setText(self._t("楼梯生成器"))
+            self.btn_lang.setText("中" if lang == "en" else "EN")
+            self.btn_lang.setChecked(lang == "en")   # setChecked 只发 toggled，不会绕回点击槽
+            self.btn_lang.setToolTip(self._t("切换界面语言"))
+            self.btn_create.setText(self._t("创建楼梯"))
+            self.lbl_shape.setText(self._t("梯型"))
+            _retranslate_child(self.shape, lang)
+            for btn, (title, _accent, _groups) in zip(self._tabs, PANEL_TABS):
+                btn.setText(self._t(title))
+            for title, caption in self._group_captions.items():
+                caption.setText(self._t(title))
+            for row in self._rows.values():
+                _retranslate_child(row, lang)        # 行标签 + 下拉选项（选中项由行自己保住）
+            self.btn_bake.setText(self._t("烘焙定型"))
+            self.btn_reset.setToolTip(self._t("恢复全部参数默认值"))
+        finally:
+            self._updating = prev
 
     # ---------- 页签 ----------
     def _on_tab(self, index):
@@ -344,19 +442,19 @@ class StairPanel(QtWidgets.QDialog):
         node = self.target()
         # 目标可能已在面板外被删除，下拉框里的名字未必还有效
         if not node or not cmds.objExists(node):
-            cmds.warning("目标节点不存在，已刷新列表")
+            cmds.warning(self._t("目标节点不存在，已刷新列表"))
             self.refresh_targets()
             return
         tf = _transform_of(node)
         # 只烘焙仍连着生成节点的活楼梯
         if not tf or not bake.is_stair(tf):
-            cmds.warning("目标不是活的程序化楼梯，无法烘焙")
+            cmds.warning(self._t("目标不是活的程序化楼梯，无法烘焙"))
             self.refresh_targets()
             return
         # 烘焙会删掉活楼梯、参数从此不可调，动手前先确认
         ans = QtWidgets.QMessageBox.question(
-            self, "烘焙定型",
-            "烘焙后「%s」将变成静态模型，参数不可再调整。\n确定继续吗？" % tf,
+            self, self._t("烘焙定型"),
+            self._t("烘焙后「%s」将变成静态模型，参数不可再调整。\n确定继续吗？") % tf,
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
             QtWidgets.QMessageBox.No)
         if ans != QtWidgets.QMessageBox.Yes:
@@ -365,7 +463,7 @@ class StairPanel(QtWidgets.QDialog):
             bake.bake(tf)
         except Exception as e:
             # Qt 槽函数里抛异常会被吞掉，这里转成脚本编辑器可见的告警
-            cmds.warning("烘焙失败：%s" % e)
+            cmds.warning(self._t("烘焙失败：%s") % e)
             return
         self.refresh_targets()
 
@@ -373,7 +471,7 @@ class StairPanel(QtWidgets.QDialog):
         """全部参数恢复 StairParams 的默认值，整体一步撤销"""
         node = self.target()
         if not node or not cmds.objExists(node):
-            cmds.warning("目标节点不存在，已刷新列表")
+            cmds.warning(self._t("目标节点不存在，已刷新列表"))
             self.refresh_targets()
             return
         d = StairParams()

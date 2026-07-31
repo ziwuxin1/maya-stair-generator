@@ -77,7 +77,7 @@ def test_geometry_constants():
     assert theme.PANEL_WIDTH == 400
     assert theme.SHAPE_CELL_H == 46
     assert theme.ROW_H == 26          # 设计稿 22，放大字号后加高
-    assert theme.LABEL_W == 92        # 设计稿 78
+    assert theme.LABEL_W == 100       # 设计稿 78；英文标签更长，Tread Thickness 实测需 95px
     assert theme.FIELD_W == 80        # 设计稿 68
     assert theme.COMBO_W == 128       # 设计稿 118
 

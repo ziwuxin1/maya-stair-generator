@@ -7,6 +7,7 @@ from PySide6 import QtCore, QtWidgets
 import maya.cmds as cmds
 
 from . import theme
+from ..i18n import DEFAULT_LANG, tr, tr_option
 from ..params import from_slider, to_slider
 
 LABEL_GAP = 10       # 标签与控件之间的间距（设计稿间距刻度）
@@ -16,15 +17,16 @@ SLIDER_HIT_H = 18    # 轨道只有 3px 高，按 18px 的命中区域才好抓
 class _RowBase(QtWidgets.QWidget):
     """一行的骨架：78px 右对齐标签 + 控件，行高 22"""
 
-    def __init__(self, spec, parent=None):
+    def __init__(self, spec, parent=None, lang=DEFAULT_LANG):
         super().__init__(parent)
         self._spec = spec
+        self._lang = lang            # 当前语种由 panel 传入，控件自己不读全局
         self._updating = False       # 程序化赋值期间置位，防止把值又发回外面
         self.setFixedHeight(theme.ROW_H)
         self._lay = QtWidgets.QHBoxLayout(self)
         self._lay.setContentsMargins(0, 0, 0, 0)
         self._lay.setSpacing(LABEL_GAP)
-        self._label = QtWidgets.QLabel(spec["label"], self)
+        self._label = QtWidgets.QLabel(tr(spec["label"], lang), self)
         self._label.setObjectName("rowLabel")
         self._label.setFixedWidth(theme.LABEL_W)
         self._label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
@@ -33,6 +35,14 @@ class _RowBase(QtWidgets.QWidget):
     def attr(self):
         """本行对应的 Maya 属性名，panel 据此写回节点"""
         return self._spec["attr"]
+
+    def setLang(self, lang):
+        """就地换语种：只改显示文字，不碰取值，也绝不重建控件
+
+        PARAMS 里的中文 label 本身就是翻译键，所以这里查表即可。
+        """
+        self._lang = lang
+        self._label.setText(tr(self._spec["label"], lang))
 
     def setRowEnabled(self, on):
         """整行置灰：Qt 会把 disabled 传给子控件，配色交给 theme 里的 :disabled 规则"""
@@ -44,8 +54,8 @@ class SliderRow(_RowBase):
 
     valueChanged = QtCore.Signal(float)
 
-    def __init__(self, spec, parent=None):
-        super().__init__(spec, parent)
+    def __init__(self, spec, parent=None, lang=DEFAULT_LANG):
+        super().__init__(spec, parent, lang)
         self._field = self._make_field(spec)
         self._slider = QtWidgets.QSlider(QtCore.Qt.Horizontal, self)
         self._slider.setObjectName("paramSlider")
@@ -119,16 +129,39 @@ class ComboRow(_RowBase):
 
     valueChanged = QtCore.Signal(int)
 
-    def __init__(self, spec, parent=None):
-        super().__init__(spec, parent)
+    def __init__(self, spec, parent=None, lang=DEFAULT_LANG):
+        super().__init__(spec, parent, lang)
         self._combo = QtWidgets.QComboBox(self)
         self._combo.setObjectName("paramCombo")
         self._combo.setFixedWidth(theme.COMBO_W)
         self._combo.setFixedHeight(theme.ROW_H)
-        self._combo.addItems(list(spec["options"]))
+        self._combo.addItems(self._items(lang))
         self._lay.addWidget(self._combo)
         self._lay.addStretch(1)      # 下拉固定 118px，右侧留白
         self._combo.currentIndexChanged.connect(self._on_combo)
+
+    def _items(self, lang):
+        """按语种把 PARAMS 的英文选项译成显示文本；选项顺序即枚举值，不许打乱"""
+        return [tr_option(opt, lang) for opt in self._spec["options"]]
+
+    def setLang(self, lang):
+        """换语种：重填选项文字，选中项与对外信号都不受影响
+
+        重填必须 clear + addItems，而这会连发 currentIndexChanged（先 -1 再 0），
+        所以既 blockSignals 掐掉信号，又置 _updating 兜底 —— 少一层都可能把
+        选项 0 当成用户输入写回节点。
+        """
+        super().setLang(lang)
+        index = self._combo.currentIndex()
+        prev, self._updating = self._updating, True
+        blocked = self._combo.blockSignals(True)
+        try:
+            self._combo.clear()
+            self._combo.addItems(self._items(lang))
+            self._combo.setCurrentIndex(index)   # 索引即枚举值，原样还原
+        finally:
+            self._combo.blockSignals(blocked)
+            self._updating = prev
 
     def _on_combo(self, index):
         if self._updating:

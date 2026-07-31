@@ -16,6 +16,7 @@ QSS 全部按 objectName 定位，panel.py / rows.py / shape_selector.py 必须�
     stairPanel      面板根 widget
     titleBar        标题栏容器      titleMark 图标 / titleText 标题 / titleVersion 版本号
     titleClose      关闭按钮        titleHairline 标题栏底部的主题色发丝线
+    langToggle      中英切换（关闭按钮左侧，显示要切过去的语言：EN / 中）
     actionRow       操作行容器      btnCreate 创建楼梯 / comboTarget 节点下拉
     sectionCaption  区块小标题（梯型）
     shapeCell       梯型格子（QToolButton，checkable）
@@ -137,14 +138,15 @@ FOOTER_BTN_H = 34       # 脚注按钮
 TITLE_H = 40            # 标题栏
 SHAPE_CELL_H = 46       # 梯型格子
 
-LABEL_W = 92            # 参数行标签（右对齐）
+LABEL_W = 100           # 参数行标签（右对齐）。英文比中文长：Tread Thickness 实测需 95px
 FIELD_W = 80            # 数值框（含右侧 14px 步进列）
 COMBO_W = 128           # 参数下拉
 RESET_W = 38            # 重置按钮
 STEPPER_W = 14          # 数值框右侧步进列
 SLIDER_HIT_H = 18       # 滑杆命中区：轨道只有 3px，靠这个高度才好抓
 MARK_SIZE = 18          # 标题栏图标
-CLOSE_SIZE = 22         # 标题栏关闭按钮
+CLOSE_SIZE = 22         # 标题栏关闭按钮（语言切换按钮同高）
+LANG_W = 26             # 标题栏语言切换按钮的宽度：装的是两个字符而不是一个字形，比关闭钮宽
 
 RADIUS_FIELD = 4        # 数值框 / 下拉
 RADIUS_BUTTON = 5       # 按钮 / 梯型格子
@@ -203,8 +205,8 @@ _GEOMETRY = dict(
     footer_btn_h=FOOTER_BTN_H, title_h=TITLE_H, shape_cell_h=SHAPE_CELL_H,
     label_w=LABEL_W, field_w=FIELD_W, combo_w=COMBO_W, reset_w=RESET_W,
     stepper_w=STEPPER_W, slider_hit_h=SLIDER_HIT_H, mark_size=MARK_SIZE,
-    close_size=CLOSE_SIZE, radius_field=RADIUS_FIELD, radius_button=RADIUS_BUTTON,
-    radius_panel=RADIUS_PANEL,
+    close_size=CLOSE_SIZE, lang_w=LANG_W, radius_field=RADIUS_FIELD,
+    radius_button=RADIUS_BUTTON, radius_panel=RADIUS_PANEL,
 )
 
 # QSS 模板。用 str.format 代入令牌，所以 QSS 自己的花括号一律写成 {{ }}。
@@ -263,6 +265,24 @@ QToolButton#titleClose {{
 QToolButton#titleClose:hover {{
     background: {accent_close};
     color: {text_white};
+}}
+/* 中英切换：与 titleClose 同款的标题栏小按钮，只是显示文字而不是字形。
+   宽度单开 lang_w（26 > close_size）好装下 "EN" 两个字符；字号降到 caption 档，
+   否则 fs_title 的两个字母会顶到圆角上。它是 checkable 的（en 态为选中），
+   但选中态刻意不另配配色——按钮显示的本来就是「要切过去的语言」，再变个色反而看不懂。 */
+QToolButton#langToggle {{
+    min-width: {lang_w}px; max-width: {lang_w}px;
+    min-height: {close_size}px; max-height: {close_size}px;
+    border: none;
+    border-radius: {radius_field}px;
+    background: transparent;
+    color: {shape_off};
+    font-size: {fs_caption}px;
+    font-weight: 700;
+}}
+QToolButton#langToggle:hover {{
+    background: {combo_face};
+    color: {text_primary};
 }}
 /* 标题栏底边的主题色发丝线，向右 60% 处渐隐 */
 QFrame#titleHairline {{
