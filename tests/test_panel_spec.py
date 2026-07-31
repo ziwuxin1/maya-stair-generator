@@ -71,13 +71,25 @@ def test_stylesheet_has_no_unresolved_placeholders():
 
 
 def test_geometry_constants():
-    # 几何常量是设计稿量出来的，改动必须是有意识的
+    # 几何常量是设计稿量出来的，改动必须是有意识的。
+    # 行高与三列宽度已按 FONT_SCALE=1.2 放大：设计稿的 9.5~13px 是网页尺寸，
+    # 落到 Maya 面板上中文看不清，字号放大后这几列不跟着放会把文字裁掉。
     assert theme.PANEL_WIDTH == 400
-    assert theme.ROW_H == 22
-    assert theme.LABEL_W == 78
-    assert theme.FIELD_W == 68
-    assert theme.COMBO_W == 118
     assert theme.SHAPE_CELL_H == 46
+    assert theme.ROW_H == 26          # 设计稿 22，放大字号后加高
+    assert theme.LABEL_W == 92        # 设计稿 78
+    assert theme.FIELD_W == 80        # 设计稿 68
+    assert theme.COMBO_W == 128       # 设计稿 118
+
+
+def test_font_sizes_scale_together():
+    """字号全部从 FONT_SCALE 派生，调一个数就整体缩放"""
+    assert theme.FONT_SCALE > 1.0
+    assert theme._fs(10) == round(10 * theme.FONT_SCALE)
+    sizes = theme._FONTS
+    assert sizes["fs_caption"] < sizes["fs_label"] < sizes["fs_title"]
+    # QSS 只接受整数 px
+    assert all(isinstance(v, int) for v in sizes.values())
 
 
 def test_glow_appends_alpha():

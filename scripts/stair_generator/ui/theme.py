@@ -130,16 +130,16 @@ ACCENTS = {
 
 # ---------- 设计令牌：几何 ----------
 PANEL_WIDTH = 400       # 面板固定宽度
-ROW_H = 22              # 参数行（滑杆 / 数值框 / 下拉）
+ROW_H = 26              # 参数行（滑杆 / 数值框 / 下拉）
 ACTION_H = 30           # 操作行按钮与节点下拉
 TAB_H = 32              # 页签
 FOOTER_BTN_H = 34       # 脚注按钮
 TITLE_H = 40            # 标题栏
 SHAPE_CELL_H = 46       # 梯型格子
 
-LABEL_W = 78            # 参数行标签（右对齐）
-FIELD_W = 68            # 数值框（含右侧 14px 步进列）
-COMBO_W = 118           # 参数下拉
+LABEL_W = 92            # 参数行标签（右对齐）
+FIELD_W = 80            # 数值框（含右侧 14px 步进列）
+COMBO_W = 128           # 参数下拉
 RESET_W = 38            # 重置按钮
 STEPPER_W = 14          # 数值框右侧步进列
 SLIDER_HIT_H = 18       # 滑杆命中区：轨道只有 3px，靠这个高度才好抓
@@ -173,6 +173,25 @@ TAB_UNDERLINE_H = 2
 # 供 QSS 模板 .format() 用的几何令牌；数字只在上面的常量里写一次。
 # tab_content_h 是推导量：QSS 的 min/max-height 只约束内容盒，border-bottom 会额外加高，
 # 所以内容盒必须让出下划线那 2px，页签控件的总高才等于 tabBar 固定的 TAB_H。
+# ---------- 字号 ----------
+# 设计稿的 9.5~13px 是按网页渲染定的，落到 Maya 面板上中文偏小看不清。
+# 全部字号都从设计稿基准派生，只调 FONT_SCALE 一个数就能整体缩放。
+FONT_SCALE = 1.20
+
+def _fs(base):
+    """设计稿基准字号 × FONT_SCALE。QSS 只接受整数 px，故四舍五入。"""
+    return max(1, int(round(base * FONT_SCALE)))
+
+
+_FONTS = dict(
+    fs_caption=_fs(9.5),    # 区块 / 分组小标题、版本号
+    fs_shape=_fs(10),       # 梯型格子标签、标题栏图标字形
+    fs_label=_fs(11),       # 参数行标签、数值框、下拉
+    fs_tab=_fs(11.5),       # 页签、主按钮
+    fs_bake=_fs(12),        # 烘焙按钮
+    fs_title=_fs(13),       # 标题、关闭与重置字形
+)
+
 _GEOMETRY = dict(
     panel_width=PANEL_WIDTH, row_h=ROW_H, action_h=ACTION_H, tab_h=TAB_H,
     tab_underline_h=TAB_UNDERLINE_H, tab_content_h=TAB_H - TAB_UNDERLINE_H,
@@ -208,18 +227,18 @@ QLabel#titleMark {{
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
                                 stop:0 {mark_top}, stop:1 {mark_bottom});
     color: {mark_glyph};
-    font-size: 10px;
+    font-size: {fs_shape}px;
     font-weight: 800;
 }}
 QLabel#titleText {{
     color: {text_primary};
-    font-size: 13px;
+    font-size: {fs_title}px;
     font-weight: 700;
 }}
 /* 设计稿 9.5px，QSS 只吃整数像素，统一取 9 */
 QLabel#titleVersion {{
     color: {text_muted};
-    font-size: 9px;
+    font-size: {fs_caption}px;
 }}
 QToolButton#titleClose {{
     min-width: {close_size}px; max-width: {close_size}px;
@@ -228,7 +247,7 @@ QToolButton#titleClose {{
     border-radius: {radius_field}px;
     background: transparent;
     color: {shape_off};
-    font-size: 13px;
+    font-size: {fs_title}px;
 }}
 QToolButton#titleClose:hover {{
     background: {accent_close};
@@ -254,7 +273,7 @@ QPushButton#btnCreate {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                                 stop:0 {primary_top}, stop:1 {primary_bottom});
     color: {text_on_primary};
-    font-size: 11px;
+    font-size: {fs_label}px;
     font-weight: 800;
 }}
 QPushButton#btnCreate:hover {{
@@ -275,7 +294,7 @@ QComboBox#comboTarget {{
     border-radius: {radius_button}px;
     background: {inset_field};
     color: {text_target};
-    font-size: 11px;
+    font-size: {fs_label}px;
 }}
 QComboBox#comboTarget:hover, QComboBox#comboTarget:focus {{
     border-color: {accent};
@@ -303,7 +322,7 @@ QComboBox#comboTarget::down-arrow {{
 /* ==================== 3. 梯型选择器 ==================== */
 QLabel#sectionCaption {{
     color: {text_caption_alt};
-    font-size: 9px;
+    font-size: {fs_caption}px;
 }}
 QToolButton#shapeCell {{
     min-height: {shape_cell_h}px; max-height: {shape_cell_h}px;
@@ -311,7 +330,7 @@ QToolButton#shapeCell {{
     border-radius: {radius_button}px;
     background: {shape_cell_off};
     color: {shape_off};
-    font-size: 10px;
+    font-size: {fs_shape}px;
 }}
 /* 梯型选择器在页签之上，不随页签换色，恒用主青色 */
 QToolButton#shapeCell:hover {{
@@ -346,7 +365,7 @@ QRadioButton#tabButton {{
     border-bottom: {tab_underline_h}px solid rgba(0, 0, 0, 0);
     background: transparent;
     color: {tab_inactive};
-    font-size: 11px;
+    font-size: {fs_label}px;
     font-weight: 700;
 }}
 QRadioButton#tabButton:hover {{
@@ -381,7 +400,7 @@ QWidget#tabBody {{
 }}
 QLabel#groupCaption {{
     color: {text_caption};
-    font-size: 9px;
+    font-size: {fs_caption}px;
 }}
 QLabel#groupCaption:disabled {{
     color: {dim_caption};
@@ -396,7 +415,7 @@ QFrame#groupRule {{
 QLabel#rowLabel {{
     min-width: {label_w}px; max-width: {label_w}px;
     color: {text_label};
-    font-size: 11px;
+    font-size: {fs_label}px;
 }}
 QLabel#rowLabel:disabled {{
     color: {dim_label};
@@ -450,7 +469,7 @@ QSpinBox#paramField, QDoubleSpinBox#paramField {{
     border-radius: {radius_field}px;
     background: {inset_field};
     color: {text_value};
-    font-size: 11px;
+    font-size: {fs_label}px;
 }}
 QSpinBox#paramField:focus, QDoubleSpinBox#paramField:focus {{
     border-color: {accent};
@@ -517,7 +536,7 @@ QComboBox#paramCombo {{
     border-radius: {radius_field}px;
     background: {combo_face};
     color: {text_combo};
-    font-size: 11px;
+    font-size: {fs_label}px;
 }}
 QComboBox#paramCombo:hover, QComboBox#paramCombo:focus {{
     border-color: {accent};
@@ -572,7 +591,7 @@ QPushButton#btnBake {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                                 stop:0 {footer_btn_top}, stop:1 {footer_btn_bottom});
     color: {footer_text};
-    font-size: 12px;
+    font-size: {fs_bake}px;
     font-weight: 700;
 }}
 QPushButton#btnBake:hover {{
@@ -594,7 +613,7 @@ QToolButton#btnReset {{
     border-radius: {radius_button}px;
     background: {reset_face};
     color: {reset_glyph};
-    font-size: 13px;
+    font-size: {fs_title}px;
 }}
 QToolButton#btnReset:hover {{
     border-color: {accent_cyan};
@@ -644,5 +663,6 @@ def stylesheet(accent):
     """
     tokens = dict(COLORS)
     tokens.update(_GEOMETRY)
+    tokens.update(_FONTS)
     tokens["accent"] = accent
     return _QSS_TEMPLATE.format(**tokens)
