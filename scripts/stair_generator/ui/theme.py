@@ -172,6 +172,11 @@ def glow(hex_color, alpha_hex="55"):
 # border-bottom: 2px 提出来，好让下面反推页签内容盒的高度。
 TAB_UNDERLINE_H = 2
 
+# 参数行里数值框与下拉的描边厚度。同样只为反推内容盒高度而提出来：
+# 控件被 setFixedHeight(ROW_H) 钉死，内容盒再写满 ROW_H 的话，上下各 1px 描边
+# 就挤不进去，表现为悬停/聚焦时那圈主题色描边底边被裁掉。
+BORDER_W = 1
+
 # 供 QSS 模板 .format() 用的几何令牌；数字只在上面的常量里写一次。
 # tab_content_h 是推导量：QSS 的 min/max-height 只约束内容盒，border-bottom 会额外加高，
 # 所以内容盒必须让出下划线那 2px，页签控件的总高才等于 tabBar 固定的 TAB_H。
@@ -202,6 +207,7 @@ _FONTS = dict(
 _GEOMETRY = dict(
     panel_width=PANEL_WIDTH, row_h=ROW_H, action_h=ACTION_H, tab_h=TAB_H,
     tab_underline_h=TAB_UNDERLINE_H, tab_content_h=TAB_H - TAB_UNDERLINE_H,
+    border_w=BORDER_W, row_content_h=ROW_H - 2 * BORDER_W,
     footer_btn_h=FOOTER_BTN_H, title_h=TITLE_H, shape_cell_h=SHAPE_CELL_H,
     label_w=LABEL_W, field_w=FIELD_W, combo_w=COMBO_W, reset_w=RESET_W,
     stepper_w=STEPPER_W, slider_hit_h=SLIDER_HIT_H, mark_size=MARK_SIZE,
@@ -494,7 +500,7 @@ QSlider#paramSlider::handle:horizontal:disabled {{
 /* ---- 数值框 ---- */
 QSpinBox#paramField, QDoubleSpinBox#paramField {{
     min-width: {field_w}px; max-width: {field_w}px;
-    min-height: {row_h}px; max-height: {row_h}px;
+    min-height: {row_content_h}px; max-height: {row_content_h}px;
     padding-right: 5px;
     border: 1px solid {border_numeric};
     border-radius: {radius_field}px;
@@ -561,7 +567,7 @@ QSpinBox#paramField::down-arrow:disabled, QDoubleSpinBox#paramField::down-arrow:
 /* ---- 参数下拉 ---- */
 QComboBox#paramCombo {{
     min-width: {combo_w}px; max-width: {combo_w}px;
-    min-height: {row_h}px; max-height: {row_h}px;
+    min-height: {row_content_h}px; max-height: {row_content_h}px;
     padding-left: 7px;
     border: 1px solid {border_combo};
     border-radius: {radius_field}px;
