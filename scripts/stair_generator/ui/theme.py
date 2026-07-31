@@ -178,6 +178,11 @@ TAB_UNDERLINE_H = 2
 # 全部字号都从设计稿基准派生，只调 FONT_SCALE 一个数就能整体缩放。
 FONT_SCALE = 1.20
 
+# 字族。设计稿的 CSS 栈是 system-ui / Segoe UI / Microsoft YaHei / PingFang SC，
+# 这里按需求把中文字族钉成微软雅黑；UI 变体字距更紧，优先取它，取不到再退回普通版。
+# 末尾留 sans-serif 兜底，避免非 Windows 环境下整块字族失效。
+FONT_FAMILY = '"Microsoft YaHei UI", "Microsoft YaHei", "微软雅黑", sans-serif'
+
 def _fs(base):
     """设计稿基准字号 × FONT_SCALE。QSS 只接受整数 px，故四舍五入。"""
     return max(1, int(round(base * FONT_SCALE)))
@@ -190,7 +195,7 @@ _FONTS = dict(
     fs_tab=_fs(11.5),       # 页签、主按钮
     fs_bake=_fs(12),        # 烘焙按钮
     fs_title=_fs(13),       # 标题、关闭与重置字形
-)
+)   # 只放字号：test_font_sizes_scale_together 断言这里全是整数，字族单独进 tokens
 
 _GEOMETRY = dict(
     panel_width=PANEL_WIDTH, row_h=ROW_H, action_h=ACTION_H, tab_h=TAB_H,
@@ -206,6 +211,12 @@ _GEOMETRY = dict(
 # {accent} 是当前页签的主题色，只出现在「跟着页签变色」的地方：
 # 滑杆填充、滑块描边、聚焦/悬停描边、页签下划线与圆点。
 _QSS_TEMPLATE = """
+/* 字族统一挂在面板及其全部后代上。QSS 的字族不会自动往下传，
+   所以要显式写通配后代选择器；它特异性最低，压不过下面各条的字号与字重。 */
+QWidget#stairPanel, QWidget#stairPanel * {{
+    font-family: {font_family};
+}}
+
 /* ==================== 面板外壳 ==================== */
 QWidget#stairPanel {{
     background: {panel_body};
@@ -664,5 +675,6 @@ def stylesheet(accent):
     tokens = dict(COLORS)
     tokens.update(_GEOMETRY)
     tokens.update(_FONTS)
+    tokens["font_family"] = FONT_FAMILY
     tokens["accent"] = accent
     return _QSS_TEMPLATE.format(**tokens)

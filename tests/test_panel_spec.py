@@ -82,6 +82,23 @@ def test_geometry_constants():
     assert theme.COMBO_W == 128       # 设计稿 118
 
 
+def test_version_is_three_part_semver():
+    """版本号单一真源，格式 X.Y.Z，每次更新递增最后一位"""
+    import re
+
+    import stair_generator
+
+    assert re.fullmatch(r"\d+\.\d+\.\d+", stair_generator.__version__), \
+        stair_generator.__version__
+
+
+def test_font_family_is_yahei():
+    """字族钉成微软雅黑，末尾保留 sans-serif 兜底"""
+    assert "Microsoft YaHei" in theme.FONT_FAMILY
+    assert theme.FONT_FAMILY.rstrip().endswith("sans-serif")
+    assert "{font_family}" not in theme.stylesheet("#4FD3EA")
+
+
 def test_font_sizes_scale_together():
     """字号全部从 FONT_SCALE 派生，调一个数就整体缩放"""
     assert theme.FONT_SCALE > 1.0

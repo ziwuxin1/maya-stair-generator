@@ -20,7 +20,9 @@ _panel = None
 _SPECS = {s["attr"]: s for s in PARAMS}
 
 SHAPE_ATTR = "stairType"        # 梯型由顶部选择器承担，不进页签
-VERSION = "V1.2"
+from .. import __version__
+
+VERSION = "V" + __version__      # 单一真源在 stair_generator/__init__.py
 
 # 分组只对部分梯型有意义：无关时整组置灰而不是隐藏，面板高度保持稳定
 GROUP_SHAPES = {
