@@ -258,7 +258,11 @@ No custom webfont: use the host Qt application font.
 ## Files
 - `Stair Generator Panel v2.dc.html` — **the design to implement** (tabbed, current).
 - `Stair Generator Panel.dc.html` — earlier collapsible-groups version, for reference only.
-- `support.js` — runtime needed to open the two HTML files locally; not part of the design.
+- `support.js` — **NOT INCLUDED IN THIS REPOSITORY.** It is a generated third-party runtime
+  (`dc-runtime`) shipped with the original design handoff, needed only to open the two HTML files
+  locally. Its licence terms are unclear, so it was removed before publishing rather than
+  redistributed. The two `.dc.html` files above still document the design faithfully when read as
+  source; to interact with them, drop the original `support.js` back into this folder.
 
 Open either HTML file in a browser to interact with it (drag sliders, click steppers, switch
 tabs and shapes).
