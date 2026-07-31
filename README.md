@@ -1,13 +1,37 @@
+<p align="center"><img src="assets/maxs-logo.png" width="420" alt="MAXs"></p>
+
+<p align="center"><b>Maya 参数化楼梯生成器 · 直行 / L 型 / U 型 / 螺旋 · 多层楼梯 · 实时分色 · 烘焙定型</b><br>
+Parametric stair generator for Maya — straight / L / U / spiral, multi-storey, live per-part materials, bake to static</p>
+
+<p align="center">
+  <a href="https://github.com/ziwuxin1/maya-stair-generator/stargazers"><img src="https://img.shields.io/github/stars/ziwuxin1/maya-stair-generator?style=flat&logo=github&label=stars&color=e05d44" alt="stars"></a>
+  <a href="https://github.com/ziwuxin1/maya-stair-generator/releases/latest"><img src="https://img.shields.io/github/v/release/ziwuxin1/maya-stair-generator?label=release&color=fe7d37" alt="release"></a>
+  <img src="https://img.shields.io/badge/tests-90%20passed-2ea44f" alt="tests">
+  <img src="https://img.shields.io/github/last-commit/ziwuxin1/maya-stair-generator?label=updated&color=9f7be1" alt="updated">
+  <br>
+  <img src="https://img.shields.io/badge/platform-Maya%202026-1f6feb" alt="platform">
+  <img src="https://img.shields.io/badge/stack-Python%203%20%2F%20PySide6-8957e5" alt="stack">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="license"></a>
+</p>
+
 # Maya 参数化楼梯生成器
+
+MAXs Education 麦壳思游戏CG教育 出品。
 
 面向 Maya 2026.3（Python 3 / PySide6）的参数化楼梯生成器插件。核心是一个 `stairGenerator` 自定义 DG 节点（MPxNode）：参数在 Channel Box 或 PySide6 面板中改动后，视口中的楼梯 mesh 实时重建。
 
-- 三种梯型：直梯 / L 型 / U 型（含转折平台）
-- 四类构件独立输出、实时分色：台阶（踏板）、踢面、侧梁、栏杆
-- 侧梁两种样式：封闭侧板 / 锯齿式
+> **装插件请到 [Releases](https://github.com/ziwuxin1/maya-stair-generator/releases/latest) 下载 `maya-stair-generator-x.y.z.zip`，不要下 Source code**——后者是 GitHub 自动生成的，含实现计划、测试等开发脚手架，装插件用不上。
+
+- **四种梯型**：直行 / L 型 / U 型（含转折平台）/ 螺旋（极坐标求解，侧梁语义变为细分中心柱）
+- **多层楼梯**：层数 1–20，层与层接续上一层终点——U 型自然形成折返楼梯间，L 型每层转 90°，螺旋继续盘旋而上
+- **四类构件独立输出、实时分色**：踏板 / 踢面 / 侧梁 / 栏杆，各带独立材质，分色永不因拓扑重建断开
+- **自动软硬边**：按相邻面夹角判定，阈值可调（默认 30°）。平面盒体保持硬边，螺旋中心柱的 24 段细分自动转软边
+- **台阶数两种驱动**：直接给阶数，或由层高 ÷ 目标踏步高自动推导
+- 侧梁两种样式：封闭侧板 / 锯齿式（每侧一根实心连通棱柱）
 - 栏杆 = 扶手 + 立柱，可选无 / 左 / 右 / 双侧
-- 一键"烘焙定型"：活的程序化楼梯 → 普通单 mesh（保留四材质面组 + 四个面选择集），可一步撤销
-- 布局求解层为纯 Python，零 Maya 依赖，可脱离 Maya 用 pytest 测试
+- **一键烘焙定型**：活的程序化楼梯 → 普通单 mesh（保留四材质面组 + 四个面选择集），可一步撤销
+- **PySide6 面板**：三主题色页签、滑杆 + 数值框、**中英文实时切换**（选择存入 optionVar，重启仍生效）
+- 布局求解层为纯 Python，零 Maya 依赖，**90 个用例可脱离 Maya 用 pytest 跑**
 
 相关文档：
 
